@@ -1,0 +1,245 @@
+import OCCTSwift
+
+// MARK: - Hollow
+
+extension Solid {
+    // OpenCascade's shelling: the outside stays, the inside is taken away leaving walls this thick.
+    // The open sides lose their face, like the top of a cup.
+    //
+    //     Box(60, 40, 25).rounded(3, edges: .vertical).hollow(wall: 2, open: .top)
+    public func hollow(wall: Double, open side: Side) -> Modified { hollow(wall: wall, open: [side]) }
+
+    public func hollow(wall: Double, open sides: [Side] = []) -> Modified {
+        Modified(self) { input in
+            var r = input
+            guard let shape = r.fused(), let b = shape.tightBounds.map(Extent.init) else { return r }
+            if sides.isEmpty {
+                // closed all round: the inside is the solid made smaller by the wall
+                guard let inside = shape.offset(by: -wall), let done = shape - inside else {
+                    r.issues.append("Hollowing with a \(wall) mm wall failed, the solid is shown full")
+                    return r
+                }
+                r.solids = [done]
+            } else {
+                let faces = shape.faces().filter { face in sides.contains { lies(face, on: $0, of: b) } }
+                guard !faces.isEmpty else {
+                    r.issues.append("Hollowing: no flat face on the \(sides.map { "\($0)" }.joined(separator: ", ")) side to leave open")
+                    return r
+                }
+                guard let done = shape.shelled(thickness: -wall, openFaces: faces), done.isValid else {
+                    r.issues.append("Hollowing with a \(wall) mm wall failed, the solid is shown full")
+                    return r
+                }
+                r.solids = [done]
+            }
+            r.wall = wall
+            return r
+        }
+    }
+}
+
+// a flat face of the shape facing that way, in that side of its bounding box
+func lies(_ face: Face, on side: Side, of b: Extent) -> Bool {
+    guard let n = face.normal, let fb = face.bounds else { return false }
+    let i = side.axis.index
+    let plane = side.sign > 0 ? b.max[i] : b.min[i]
+    let t = Edges.tolerance
+    return abs((n * side.normal).sum() - 1) < 1e-3 && abs(fb.min[i] - plane) < t && abs(fb.max[i] - plane) < t
+}
+
+// MARK: - Cutting through a side
+
+// How deep a cut on a side goes
+public enum Depth: Sendable, ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
+    case wall  // through the wall a `hollow` made, or through everything when there isn't one
+    case all  // through the whole solid
+    case mm(Double)
+
+    public init(floatLiteral value: Double) { self = .mm(value) }
+    public init(integerLiteral value: Int) { self = .mm(Double(value)) }
+}
+
+// Where the profiles' x and y are measured from, on the side they're cut through
+public enum Origin: Sendable {
+    case center, bottom, top, left, right
+}
+
+extension Solid {
+    // Cuts the profiles through a side, drawn as you look at that side from outside: x to the right, y up.
+    // On the top, y is towards the back; on the bottom, towards the front.
+    //
+    //     .cut(on: .front, from: .bottom) {
+    //         Slot(9, 3.5).at(y: 6)  // a USB-C port, 6 mm up from the bottom of the front, centred across it
+    //     }
+    //
+    // The side is the solid's bounding box side, so it stays right when sizes change.
+    public func cut(on side: Side, from origin: Origin = .center, depth: Depth = .wall,
+                    @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
+        let drawn = profiles()
+        return Modified(self) { input in
+            guard let b = input.bounds else { return input }
+            let frame = SideFrame(side, b, origin)
+            let reach: Double = switch depth {
+            case .mm(let d): d
+            case .all: b.size[side.axis.index]
+            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index]
+            }
+            var tools = Rendered()
+            for profile in drawn {
+                guard let local = profile.solid(depth: reach + SideFrame.margin) else {
+                    tools.issues.append("\(profile) could not be made")
+                    continue
+                }
+                guard let placed = frame.place(local) else {
+                    tools.issues.append("Placing \(profile) on the \(side) failed")
+                    continue
+                }
+                tools.solids.append(placed)
+            }
+            var r = input
+            r.issues += tools.issues
+            tools.issues = []
+            guard !tools.solids.isEmpty else { return r }
+            return boolean(r, Group([tools.fused()]), "Cutting through the \(side)", mustShrink: true) { $0 - $1 }
+        }
+    }
+}
+
+// A side seen from outside: u to the right, v up, n out of the solid
+struct SideFrame {
+    static let margin = 0.5  // the tools start this far outside, so they cut cleanly through the face
+
+    let side: Side
+    let point: SIMD3<Double>  // where u = v = 0, on the face
+
+    init(_ side: Side, _ b: Extent, _ origin: Origin) {
+        self.side = side
+        let i = side.axis.index
+        var p = b.center
+        p[i] = side.sign > 0 ? b.max[i] : b.min[i]
+        let (u, v) = SideFrame.axes(side)
+        let half = b.size / 2
+        let (hu, hv) = ((u * u * half).sum(), (v * v * half).sum())  // half the side's width and height
+        switch origin {
+        case .center: break
+        case .bottom: p -= v * hv
+        case .top: p += v * hv
+        case .left: p -= u * hu
+        case .right: p += u * hu
+        }
+        point = p
+    }
+
+    // right and up, looking at the side from outside
+    static func axes(_ side: Side) -> (u: SIMD3<Double>, v: SIMD3<Double>) {
+        switch side {
+        case .top: (SIMD3(1, 0, 0), SIMD3(0, 1, 0))
+        case .bottom: (SIMD3(1, 0, 0), SIMD3(0, -1, 0))
+        case .front: (SIMD3(1, 0, 0), SIMD3(0, 0, 1))
+        case .back: (SIMD3(-1, 0, 0), SIMD3(0, 0, 1))
+        case .right: (SIMD3(0, 1, 0), SIMD3(0, 0, 1))
+        case .left: (SIMD3(0, -1, 0), SIMD3(0, 0, 1))
+        }
+    }
+
+    // a tool made with x right, y up and z out of the solid, moved onto this side
+    func place(_ tool: Shape) -> Shape? {
+        let quarter = Double.pi / 2
+        var s: Shape? = tool
+        switch side {
+        case .top: break
+        case .bottom: s = s?.rotated(axis: SIMD3(1, 0, 0), angle: .pi)
+        case .front: s = s?.rotated(axis: SIMD3(1, 0, 0), angle: quarter)
+        case .back: s = s?.rotated(axis: SIMD3(1, 0, 0), angle: quarter)?.rotated(axis: SIMD3(0, 0, 1), angle: .pi)
+        case .right: s = s?.rotated(axis: SIMD3(1, 0, 0), angle: quarter)?.rotated(axis: SIMD3(0, 0, 1), angle: quarter)
+        case .left: s = s?.rotated(axis: SIMD3(1, 0, 0), angle: quarter)?.rotated(axis: SIMD3(0, 0, 1), angle: -quarter)
+        }
+        return s?.translated(by: point)
+    }
+}
+
+// MARK: - Profiles
+
+// A flat outline cut through a side
+public protocol Profile: CustomStringConvertible {}
+
+protocol ProfilePrimitive {
+    // made around the origin, x right, y up, from z = -depth to a little above 0
+    func tool(depth: Double) -> Shape?
+}
+
+extension Profile {
+    func solid(depth: Double) -> Shape? {
+        (self as? any ProfilePrimitive)?.tool(depth: depth)
+    }
+}
+
+@resultBuilder
+public enum ProfileBuilder {
+    public static func buildExpression(_ profile: some Profile) -> [any Profile] { [profile] }
+    public static func buildBlock(_ parts: [any Profile]...) -> [any Profile] { parts.flatMap { $0 } }
+    public static func buildOptional(_ part: [any Profile]?) -> [any Profile] { part ?? [] }
+    public static func buildEither(first: [any Profile]) -> [any Profile] { first }
+    public static func buildEither(second: [any Profile]) -> [any Profile] { second }
+    public static func buildArray(_ parts: [[any Profile]]) -> [any Profile] { parts.flatMap { $0 } }
+}
+
+public struct Rectangle: Profile, ProfilePrimitive {
+    public var width, height: Double
+    public init(_ width: Double, _ height: Double) { (self.width, self.height) = (width, height) }
+    public var description: String { "Rectangle \(width) x \(height)" }
+
+    func tool(depth: Double) -> Shape? {
+        Shape.box(origin: SIMD3(-width / 2, -height / 2, -depth), width: width, height: height, depth: depth + SideFrame.margin)
+    }
+}
+
+public struct Circle: Profile, ProfilePrimitive {
+    public var diameter: Double
+    public init(_ diameter: Diameter) { self.diameter = diameter.value }
+    public init(d diameter: Double) { self.diameter = diameter }
+    public init(r radius: Double) { diameter = radius * 2 }
+    public var description: String { "Circle ⌀\(diameter)" }
+
+    func tool(depth: Double) -> Shape? {
+        Shape.cylinder(at: SIMD2(0, 0), bottomZ: -depth, radius: diameter / 2, height: depth + SideFrame.margin)
+    }
+}
+
+// a rectangle with round ends, `length` across and `width` up; turn it with `.rotated(90)`
+public struct Slot: Profile, ProfilePrimitive {
+    public var length, width: Double
+    public init(_ length: Double, _ width: Double) { (self.length, self.width) = (length, width) }
+    public var description: String { "Slot \(length) x \(width)" }
+
+    func tool(depth: Double) -> Shape? {
+        let r = width / 2
+        let straight = length - width
+        let end = { (x: Double) in Shape.cylinder(at: SIMD2(x, 0), bottomZ: -depth, radius: r, height: depth + SideFrame.margin) }
+        guard straight > 1e-6 else { return end(0) }
+        guard let middle = Rectangle(straight, width).tool(depth: depth), let a = end(-straight / 2), let b = end(straight / 2),
+              let joined = middle + a else { return nil }
+        return joined + b
+    }
+}
+
+// a profile moved and turned on its side
+public struct PlacedProfile: Profile, ProfilePrimitive {
+    let profile: any Profile
+    let x, y, degrees: Double
+    public var description: String { profile.description }
+
+    func tool(depth: Double) -> Shape? {
+        var s = profile.solid(depth: depth)
+        if degrees != 0 { s = s?.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180) }
+        return s?.translated(by: SIMD3(x, y, 0))
+    }
+}
+
+extension Profile {
+    // where its centre goes, from the origin chosen in `cut(on:from:)`
+    public func at(x: Double = 0, y: Double = 0) -> PlacedProfile { PlacedProfile(profile: self, x: x, y: y, degrees: 0) }
+
+    // turned counterclockwise as you look at the side
+    public func rotated(_ degrees: Double) -> PlacedProfile { PlacedProfile(profile: self, x: 0, y: 0, degrees: degrees) }
+}

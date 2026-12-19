@@ -1,0 +1,116 @@
+import Foundation
+import OCCTSwift
+
+// A solid changed by a modifier. Each modifier wraps the one before, in the order they're written
+public struct Modified: Solid, Primitive {
+    public typealias Body = Never
+    let content: any Solid
+    let change: (Rendered) -> Rendered
+
+    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered) { (self.content, self.change) = (content, change) }
+
+    func render() -> Rendered { change(Shapes.render(content)) }
+}
+
+// MARK: - Placing
+
+extension Solid {
+    public func offset(x: Double = 0, y: Double = 0, z: Double = 0) -> Modified {
+        Modified(self) { $0.map("Moving") { $0.translated(by: SIMD3(x, y, z)) } }
+    }
+
+    // turned around an axis through the origin, counterclockwise looking down the axis
+    public func rotated(_ degrees: Double, around axis: Axis = .z) -> Modified {
+        Modified(self) { $0.map("Turning") { $0.rotated(axis: axis.vector, angle: degrees * .pi / 180) } }
+    }
+
+    // reflected across the plane through the origin that the axis crosses: `.mirrored(.x)` swaps left and right
+    public func mirrored(_ axis: Axis) -> Modified {
+        Modified(self) { $0.map("Mirroring") { $0.mirrored(planeNormal: axis.vector) } }
+    }
+}
+
+// MARK: - Booleans
+//
+// The solids in the closure are in the same place as this one, after the modifiers before it.
+// A boolean that fails leaves the solid as it was, with a warning, so the rest of the model still shows.
+
+extension Solid {
+    public func adding(@SolidBuilder _ other: () -> Group) -> Modified {
+        let tool = other()
+        return Modified(self) { base in boolean(base, tool, "Adding") { $0 + $1 } }
+    }
+
+    public func subtracting(@SolidBuilder _ other: () -> Group) -> Modified {
+        let tool = other()
+        return Modified(self) { base in
+            boolean(base, tool, "Subtracting", mustShrink: true) { $0 - $1 }
+        }
+    }
+
+    // only what both have
+    public func intersecting(@SolidBuilder _ other: () -> Group) -> Modified {
+        let tool = other()
+        return Modified(self) { base in boolean(base, tool, "Intersecting") { $0 & $1 } }
+    }
+}
+
+// named parts inside the tool are left out: a tool is only used for its shape
+func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bool = false,
+             _ operation: (Shape, Shape) -> Shape?) -> Rendered {
+    var result = base
+    var other = render(tool)
+    result.issues += other.issues
+    other.issues = []
+    guard let other = other.fused() else { return result }  // nothing to do it with
+    guard let shape = result.fused() else {
+        result.issues.append("\(step): there is nothing to do it to")
+        return result
+    }
+    guard let done = operation(shape, other) else {
+        result.issues.append("\(step) failed, the solid is shown without it")
+        return result
+    }
+    // OpenCascade can report success after a cut that did nothing, which is nearly always a mistake
+    if mustShrink, let before = shape.volume, let after = done.volume, after > before - 1e-3 {
+        result.issues.append("\(step) removed nothing: the tool doesn't reach the solid")
+    }
+    result.solids = [done]
+    return result
+}
+
+// MARK: - Roles
+
+extension Solid {
+    // a part that is made: exported, checked and shown on its own, by name
+    public func part(_ name: String, color: Int? = nil) -> Modified {
+        Modified(self) { named($0, name, ghost: false, color: color) }
+    }
+
+    // shown for reference but never made, such as the battery a case is for
+    public func ghost(_ name: String = "ghost", color: Int? = nil) -> Modified {
+        Modified(self) { named($0, name, ghost: true, color: color) }
+    }
+
+    // any OCCTSwift operation the DSL doesn't have; a nil answer leaves the solid as it was, with a warning
+    public func applying(_ step: String = "A custom step", _ change: @escaping (Shape) -> Shape?) -> Modified {
+        Modified(self) { input in
+            var r = input
+            guard let shape = r.fused() else { return r }
+            guard let done = change(shape) else { r.issues.append("\(step) failed, the solid is shown without it"); return r }
+            r.solids = [done]
+            return r
+        }
+    }
+}
+
+func named(_ input: Rendered, _ name: String, ghost: Bool, color: Int?) -> Rendered {
+    var r = input
+    guard let shape = r.fused() else {
+        r.issues.append("\(name) is empty")
+        return r
+    }
+    r.solids = []
+    r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color), at: 0)
+    return r
+}

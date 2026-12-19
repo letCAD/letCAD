@@ -1,0 +1,208 @@
+import OCCTSwift
+
+// Something with a shape, described the way SwiftUI describes a view: a struct whose `body` is made of
+// other solids. Box, Cylinder, Stack and the rest are the building blocks; your own types combine them.
+//
+//     struct Battery: Solid {
+//         var body: some Solid {
+//             Stack(.up) {
+//                 Cylinder(⌀33.3, h: 59.4)
+//                 Cylinder(⌀8, h: 2.1)
+//             }
+//         }
+//     }
+//
+// Everything is in mm, Z is up, and the front is the side facing -Y.
+public protocol Solid {
+    associatedtype Body: Solid
+    @SolidBuilder var body: Body { get }
+}
+
+// The building blocks have no body: they make their geometry directly
+extension Solid where Body == Never {
+    public var body: Never { fatalError("\(Self.self) is a building block and has no body") }
+}
+
+extension Never: Solid {
+    public typealias Body = Never
+}
+
+// The ones this library makes. Kept internal, so the public protocol stays `body` and nothing else
+protocol Primitive {
+    func render() -> Rendered
+}
+
+func render(_ solid: any Solid) -> Rendered {
+    if let primitive = solid as? any Primitive { return primitive.render() }
+    return render(solid.body)
+}
+
+// MARK: - Result builder
+
+// Several solids written one after the other are joined into one, like OpenSCAD and Cadova do.
+// `if`, `if let`, `switch` and `for` work as in SwiftUI.
+@resultBuilder
+public enum SolidBuilder {
+    public static func buildExpression(_ solid: some Solid) -> [any Solid] { [solid] }
+    public static func buildBlock(_ parts: [any Solid]...) -> [any Solid] { parts.flatMap { $0 } }
+    public static func buildOptional(_ part: [any Solid]?) -> [any Solid] { part ?? [] }
+    public static func buildEither(first: [any Solid]) -> [any Solid] { first }
+    public static func buildEither(second: [any Solid]) -> [any Solid] { second }
+    public static func buildArray(_ parts: [[any Solid]]) -> [any Solid] { parts.flatMap { $0 } }
+    public static func buildLimitedAvailability(_ part: [any Solid]) -> [any Solid] { part }
+    public static func buildFinalResult(_ parts: [any Solid]) -> Group { Group(parts) }
+}
+
+// Solids side by side, joined into one. A `Stack` places them, a `Group` leaves them where they are
+public struct Group: Solid, Primitive {
+    public typealias Body = Never
+    let children: [any Solid]
+
+    public init(@SolidBuilder _ content: () -> Group) { children = content().children }
+    init(_ children: [any Solid]) { self.children = children }
+
+    func render() -> Rendered {
+        children.reduce(into: Rendered()) { $0.merge(Shapes.render($1)) }
+    }
+}
+
+// MARK: - Escape hatches, both ways
+
+// A raw OCCTSwift shape can go anywhere a solid can, for what the DSL doesn't have yet:
+//
+//     Box(20).subtracting { Shape.cylinder(radius: 3, height: 30) }
+extension Shape: Solid, Primitive {
+    public typealias Body = Never
+    func render() -> Rendered { Rendered(solids: [self]) }
+}
+
+// What OCCTSwift answers when it can't make a shape: nothing, with a warning
+extension Optional: Solid where Wrapped: Solid {
+    public typealias Body = Never
+}
+
+extension Optional: Primitive where Wrapped: Solid {
+    func render() -> Rendered {
+        if let solid = self { return Shapes.render(solid) }
+        return Rendered(issues: ["A raw shape was nil, OpenCascade could not make it"])
+    }
+}
+
+extension Solid {
+    // Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong
+    public func build() -> Built {
+        let r = Shapes.render(self)
+        var built = Built(parts: r.parts, issues: r.issues)
+        if !r.solids.isEmpty {
+            let (body, issues) = fuse(r.solids)
+            built.issues += issues
+            if let body { built.parts.insert(Part(name: "body", shape: body), at: 0) }
+        }
+        return built
+    }
+
+    // All of it as one OCCTSwift shape, named parts and ghosts included, nil when there is nothing
+    public var shape: Shape? {
+        let r = Shapes.render(self)
+        return fuse(r.solids + r.parts.map(\.shape)).shape
+    }
+}
+
+// A named piece of the result
+public struct Part {
+    public var name: String
+    public var shape: Shape
+    public var ghost = false  // shown, but not made: a battery, a board, a screw
+    public var color: Int?  // 0xRRGGBB
+
+    public init(name: String, shape: Shape, ghost: Bool = false, color: Int? = nil) {
+        (self.name, self.shape, self.ghost, self.color) = (name, shape, ghost, color)
+    }
+}
+
+public struct Built {
+    public var parts: [Part]
+    public var issues: [String]  // what could not be done, the model was made without it
+
+    // the parts that are made, and the ghosts, in the shape code2CAD's Assembly takes
+    public var printed: [(name: String, shape: Shape)] { parts.filter { !$0.ghost }.map { ($0.name, $0.shape) } }
+    public var ghosts: [(name: String, shape: Shape)] { parts.filter(\.ghost).map { ($0.name, $0.shape) } }
+
+    public subscript(_ name: String) -> Shape? { parts.first { $0.name == name }?.shape }
+}
+
+// MARK: - What flows between solids
+
+// Geometry is never an error: a step that fails is left out, and says so in `issues`
+struct Rendered {
+    var solids: [Shape] = []  // not joined yet, joining is slow and often not needed
+    var parts: [Part] = []  // named, kept apart from the solids
+    var issues: [String] = []
+    var wall: Double? = nil  // set by `hollow`, so a cut on a face knows how deep the wall is
+
+    var isEmpty: Bool { solids.isEmpty && parts.isEmpty }
+
+    mutating func merge(_ other: Rendered) {
+        solids += other.solids
+        parts += other.parts
+        issues += other.issues
+        wall = wall ?? other.wall
+    }
+
+    // the solids joined into one, for an operation that needs a single shape
+    mutating func fused() -> Shape? {
+        let (shape, issues) = fuse(solids)
+        self.issues += issues
+        solids = shape.map { [$0] } ?? []
+        return shape
+    }
+
+    // every shape moved the same way, the named parts too
+    func map(_ step: String, _ change: (Shape) -> Shape?) -> Rendered {
+        var out = self
+        var failed = false
+        out.solids = solids.map { shape in
+            if let moved = change(shape) { return moved }
+            failed = true
+            return shape
+        }
+        out.parts = parts.map { part in
+            var p = part
+            if let moved = change(part.shape) { p.shape = moved } else { failed = true }
+            return p
+        }
+        if failed { out.issues.append("\(step) failed, a shape was left where it was") }
+        return out
+    }
+
+    // the box around everything, named parts included
+    var bounds: Extent? {
+        (solids + parts.map(\.shape)).compactMap(\.tightBounds).map(Extent.init).reduce(nil) { $0?.union($1) ?? $1 }
+    }
+}
+
+func fuse(_ shapes: [Shape]) -> (shape: Shape?, issues: [String]) {
+    guard var result = shapes.first else { return (nil, []) }
+    for next in shapes.dropFirst() {
+        guard let joined = result + next else {
+            // kept together without joining, so nothing is lost; the viewer's check shows it is not one solid
+            return (Shape.compound(shapes), ["Joining \(shapes.count) shapes failed, they are kept side by side"])
+        }
+        result = joined
+    }
+    return (result, [])
+}
+
+extension Shape {
+    // `bounds` can be loose around curved faces, which would leave gaps in a Stack
+    var tightBounds: (min: SIMD3<Double>, max: SIMD3<Double>)? { boundingBoxOptimal() ?? bounds }
+}
+
+struct Extent {
+    var min, max: SIMD3<Double>
+    init(min: SIMD3<Double>, max: SIMD3<Double>) { (self.min, self.max) = (min, max) }
+    init(_ b: (min: SIMD3<Double>, max: SIMD3<Double>)) { (min, max) = (b.min, b.max) }
+    var center: SIMD3<Double> { (min + max) / 2 }
+    var size: SIMD3<Double> { max - min }
+    func union(_ o: Extent) -> Extent { Extent(min: pointwiseMin(min, o.min), max: pointwiseMax(max, o.max)) }
+}

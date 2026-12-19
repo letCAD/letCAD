@@ -1,0 +1,107 @@
+import OCCTSwift
+
+// Which edges an operation takes, chosen by a rule rather than a number, so the choice stays right
+// when sizes change. Rules combine like build123d's and CadQuery's selectors:
+//
+//     .rounded(2)                                   // every edge
+//     .rounded(2, edges: .vertical)                 // the upright ones
+//     .rounded(1, edges: [.top, .bottom])           // either: an array is any of them
+//     .rounded(1, edges: .top.excluding(.front))    // the top ones, but not those at the front
+//
+// `.top`, `.front` and the other sides are the edges lying in that side of the solid's bounding box.
+public struct Edges: Sendable, ExpressibleByArrayLiteral {
+    // what a rule sees: points along the edge, and the box around the whole solid
+    public struct Edge: Sendable {
+        public let points: [SIMD3<Double>]
+        public let min, max: SIMD3<Double>  // the solid's bounding box
+    }
+
+    let test: @Sendable (Edge) -> Bool
+
+    public init(_ test: @escaping @Sendable (Edge) -> Bool) { self.test = test }
+
+    // any of them
+    public init(arrayLiteral rules: Edges...) {
+        test = { edge in rules.contains { $0.test(edge) } }
+    }
+
+    public static let all = Edges { _ in true }
+
+    // straight and along the axis
+    public static func parallel(to axis: Axis) -> Edges {
+        Edges { edge in
+            guard let first = edge.points.first, let last = edge.points.last, length(last - first) > tolerance else { return false }
+            return edge.points.allSatisfy { p in (0..<3).allSatisfy { $0 == axis.index || abs(p[$0] - first[$0]) < tolerance } }
+        }
+    }
+
+    public static let vertical = parallel(to: .z)
+
+    // flat in a plane of constant height, straight or curved
+    public static let horizontal = Edges { edge in
+        guard let z = edge.points.first?.z else { return false }
+        return edge.points.allSatisfy { abs($0.z - z) < tolerance }
+    }
+
+    // lying in that side of the bounding box
+    public static func on(_ side: Side) -> Edges {
+        Edges { edge in
+            let i = side.axis.index
+            let plane = side.sign > 0 ? edge.max[i] : edge.min[i]
+            return !edge.points.isEmpty && edge.points.allSatisfy { abs($0[i] - plane) < tolerance }
+        }
+    }
+
+    public static let top = on(.top)
+    public static let bottom = on(.bottom)
+    public static let front = on(.front)
+    public static let back = on(.back)
+    public static let left = on(.left)
+    public static let right = on(.right)
+
+    public func excluding(_ other: Edges) -> Edges {
+        let test = self.test
+        return Edges { edge in test(edge) && !other.test(edge) }
+    }
+
+    // both
+    public func and(_ other: Edges) -> Edges {
+        let test = self.test
+        return Edges { edge in test(edge) && other.test(edge) }
+    }
+
+    static let tolerance = 1e-4
+
+    // the edges of the shape this selector takes
+    func select(in shape: Shape) -> [OCCTSwift.Edge] {
+        guard let b = shape.tightBounds else { return [] }
+        return shape.edges().filter { test(Edge(points: $0.points(count: 9), min: b.min, max: b.max)) }
+    }
+}
+
+func length(_ v: SIMD3<Double>) -> Double { (v * v).sum().squareRoot() }
+
+extension Solid {
+    // Rounds the chosen edges. A radius that is too big is tried at 75% and 50% before giving up,
+    // with a warning either way, so the rest of the model still shows.
+    public func rounded(_ radius: Double, edges selector: Edges = .all) -> Modified {
+        Modified(self) { input in
+            var r = input
+            guard radius > 0, let shape = r.fused() else { return r }
+            let edges = selector.select(in: shape)
+            guard !edges.isEmpty else {
+                r.issues.append("Rounding \(radius) mm: no edge matches")
+                return r
+            }
+            for scale in [1, 0.75, 0.5] {
+                if let done = shape.filleted(edges: edges, radius: radius * scale), done.isValid {
+                    if scale < 1 { r.issues.append("Rounding \(radius) mm reduced to \(radius * scale) mm") }
+                    r.solids = [done]
+                    return r
+                }
+            }
+            r.issues.append("Rounding \(radius) mm failed on \(edges.count) edges, left sharp")
+            return r
+        }
+    }
+}
