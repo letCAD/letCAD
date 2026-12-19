@@ -17,19 +17,23 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     }
 
     let test: @Sendable (Edge) -> Bool
+    // what the instant preview knows the rule takes: all, vertical, top, bottom; nil for a rule it can't read
+    let hint: Set<String>?
 
-    public init(_ test: @escaping @Sendable (Edge) -> Bool) { self.test = test }
+    public init(_ test: @escaping @Sendable (Edge) -> Bool) { (self.test, hint) = (test, nil) }
+    init(hint: Set<String>, _ test: @escaping @Sendable (Edge) -> Bool) { (self.test, self.hint) = (test, hint) }
 
     // any of them
     public init(arrayLiteral rules: Edges...) {
         test = { edge in rules.contains { $0.test(edge) } }
+        hint = rules.allSatisfy { $0.hint != nil } ? rules.reduce(into: Set<String>()) { $0.formUnion($1.hint!) } : nil
     }
 
-    public static let all = Edges { _ in true }
+    public static let all = Edges(hint: ["all"]) { _ in true }
 
     // straight and along the axis
     public static func parallel(to axis: Axis) -> Edges {
-        Edges { edge in
+        Edges(hint: axis == .z ? ["vertical"] : ["parallel"]) { edge in
             guard let first = edge.points.first, let last = edge.points.last, length(last - first) > tolerance else { return false }
             return edge.points.allSatisfy { p in (0..<3).allSatisfy { $0 == axis.index || abs(p[$0] - first[$0]) < tolerance } }
         }
@@ -38,14 +42,14 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     public static let vertical = parallel(to: .z)
 
     // flat in a plane of constant height, straight or curved
-    public static let horizontal = Edges { edge in
+    public static let horizontal = Edges(hint: ["top", "bottom"]) { edge in
         guard let z = edge.points.first?.z else { return false }
         return edge.points.allSatisfy { abs($0.z - z) < tolerance }
     }
 
     // lying in that side of the bounding box
     public static func on(_ side: Side) -> Edges {
-        Edges { edge in
+        Edges(hint: ["\(side)"]) { edge in
             let i = side.axis.index
             let plane = side.sign > 0 ? edge.max[i] : edge.min[i]
             return !edge.points.isEmpty && edge.points.allSatisfy { abs($0[i] - plane) < tolerance }
@@ -85,7 +89,7 @@ extension Solid {
     // Rounds the chosen edges. A radius that is too big is tried at 75% and 50% before giving up,
     // with a warning either way, so the rest of the model still shows.
     public func rounded(_ radius: Double, edges selector: Edges = .all) -> Modified {
-        Modified(self) { input in
+        Modified(self, { input in
             var r = input
             guard radius > 0, let shape = r.fused() else { return r }
             let edges = selector.select(in: shape)
@@ -102,6 +106,15 @@ extension Solid {
             }
             r.issues.append("Rounding \(radius) mm failed on \(edges.count) edges, left sharp")
             return r
-        }
+        }, preview: { input in
+            var r = input
+            guard radius > 0, let node = r.fused() else { return r }
+            if let done = node.rounded(radius, selector.hint) {
+                r.solids = [done]
+            } else {
+                r.issues.append("Rounding \(radius) mm: these edges are shown sharp in the instant preview")
+            }
+            return r
+        })
     }
 }
