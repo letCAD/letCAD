@@ -30,6 +30,7 @@ extension Never: Solid {
 // The ones this library makes. Kept internal, so the public protocol stays `body` and nothing else
 protocol Primitive {
     func render() -> Rendered
+    func sketch() -> Sketched  // the instant preview, see Sketch.swift
 }
 
 func render(_ solid: any Solid) -> Rendered {
@@ -64,6 +65,10 @@ public struct Group: Solid, Primitive {
     func render() -> Rendered {
         children.reduce(into: Rendered()) { $0.merge(Shapes.render($1)) }
     }
+
+    func sketch() -> Sketched {
+        children.reduce(into: Sketched()) { $0.merge(sketched($1)) }
+    }
 }
 
 // MARK: - Escape hatches, both ways
@@ -74,6 +79,12 @@ public struct Group: Solid, Primitive {
 extension Shape: Solid, Primitive {
     public typealias Body = Never
     func render() -> Rendered { Rendered(solids: [self]) }
+
+    // the preview can't read a raw shape, the viewer shows its mesh from the last build
+    func sketch() -> Sketched {
+        guard let b = tightBounds else { return Sketched(issues: ["A raw shape has no size, the preview leaves it out"]) }
+        return Sketched(solids: [.opaque(Extent(b))], issues: ["A raw OCCTSwift shape is shown from the last build"])
+    }
 }
 
 // What OCCTSwift answers when it can't make a shape: nothing, with a warning
@@ -85,6 +96,11 @@ extension Optional: Primitive where Wrapped: Solid {
     func render() -> Rendered {
         if let solid = self { return Shapes.render(solid) }
         return Rendered(issues: ["A raw shape was nil, OpenCascade could not make it"])
+    }
+
+    func sketch() -> Sketched {
+        if let solid = self { return sketched(solid) }
+        return Sketched()
     }
 }
 

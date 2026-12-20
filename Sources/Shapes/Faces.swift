@@ -10,7 +10,7 @@ extension Solid {
     public func hollow(wall: Double, open side: Side) -> Modified { hollow(wall: wall, open: [side]) }
 
     public func hollow(wall: Double, open sides: [Side] = []) -> Modified {
-        Modified(self) { input in
+        Modified(self, { input in
             var r = input
             guard let shape = r.fused(), let b = shape.tightBounds.map(Extent.init) else { return r }
             if sides.isEmpty {
@@ -34,7 +34,14 @@ extension Solid {
             }
             r.wall = wall
             return r
-        }
+        }, preview: { input in
+            var r = input
+            guard let node = r.fused() else { return r }
+            if !node.isBlock { r.issues.append("Hollowing is approximate in the instant preview") }
+            r.solids = [.shell(wall: wall, open: sides, node)]
+            r.wall = wall
+            return r
+        })
     }
 }
 
@@ -76,7 +83,7 @@ extension Solid {
     public func cut(on side: Side, from origin: Origin = .center, depth: Depth = .wall,
                     @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let drawn = profiles()
-        return Modified(self) { input in
+        return Modified(self, { input in
             guard let b = input.bounds else { return input }
             let frame = SideFrame(side, b, origin)
             let reach: Double = switch depth {
@@ -101,7 +108,20 @@ extension Solid {
             tools.issues = []
             guard !tools.solids.isEmpty else { return r }
             return boolean(r, Group([tools.fused()]), "Cutting through the \(side)", mustShrink: true) { $0 - $1 }
-        }
+        }, preview: { input in
+            var r = input
+            guard let b = input.bounds else { return input }
+            let frame = SideFrame(side, b, origin)
+            let reach: Double = switch depth {
+            case .mm(let d): d
+            case .all: b.size[side.axis.index]
+            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index]
+            }
+            let tools = drawn.compactMap { $0.sketchTool(depth: reach + SideFrame.margin) }.map { $0.placed(frame.rigid) }
+            guard !tools.isEmpty, let base = r.fused() else { return r }
+            r.solids = [.subtract(base, Sketched.union(tools)!)]
+            return r
+        })
     }
 }
 
@@ -156,6 +176,21 @@ struct SideFrame {
         }
         return s?.translated(by: point)
     }
+
+    // the same move, for the preview
+    var rigid: Rigid {
+        let quarter = Double.pi / 2
+        let x = SIMD3<Double>(1, 0, 0), z = SIMD3<Double>(0, 0, 1)
+        let turn: Rigid = switch side {
+        case .top: .identity
+        case .bottom: .rotation(x, .pi)
+        case .front: .rotation(x, quarter)
+        case .back: Rigid.rotation(z, .pi).after(.rotation(x, quarter))
+        case .right: Rigid.rotation(z, quarter).after(.rotation(x, quarter))
+        case .left: Rigid.rotation(z, -quarter).after(.rotation(x, quarter))
+        }
+        return Rigid.translation(point).after(turn)
+    }
 }
 
 // MARK: - Profiles
@@ -166,13 +201,21 @@ public protocol Profile: CustomStringConvertible {}
 protocol ProfilePrimitive {
     // made around the origin, x right, y up, from z = -depth to a little above 0
     func tool(depth: Double) -> Shape?
+    func preview(depth: Double) -> SketchNode?  // the same, for the instant preview
 }
 
 extension Profile {
     func solid(depth: Double) -> Shape? {
         (self as? any ProfilePrimitive)?.tool(depth: depth)
     }
+
+    func sketchTool(depth: Double) -> SketchNode? {
+        (self as? any ProfilePrimitive)?.preview(depth: depth)
+    }
 }
+
+// upright blocks stand on z = 0, a tool goes from -depth to the margin above
+private func upright(_ node: SketchNode, depth: Double) -> SketchNode { node.placed(.translation(SIMD3(0, 0, -depth))) }
 
 @resultBuilder
 public enum ProfileBuilder {
@@ -192,6 +235,11 @@ public struct Rectangle: Profile, ProfilePrimitive {
     func tool(depth: Double) -> Shape? {
         Shape.box(origin: SIMD3(-width / 2, -height / 2, -depth), width: width, height: height, depth: depth + SideFrame.margin)
     }
+
+    func preview(depth: Double) -> SketchNode? {
+        guard width > 0, height > 0 else { return nil }
+        return upright(.box(SIMD3(width, height, depth + SideFrame.margin), .none), depth: depth)
+    }
 }
 
 public struct Circle: Profile, ProfilePrimitive {
@@ -203,6 +251,11 @@ public struct Circle: Profile, ProfilePrimitive {
 
     func tool(depth: Double) -> Shape? {
         Shape.cylinder(at: SIMD2(0, 0), bottomZ: -depth, radius: diameter / 2, height: depth + SideFrame.margin)
+    }
+
+    func preview(depth: Double) -> SketchNode? {
+        guard diameter > 0 else { return nil }
+        return upright(.cylinder(radius: diameter / 2, height: depth + SideFrame.margin, .none), depth: depth)
     }
 }
 
@@ -221,6 +274,11 @@ public struct Slot: Profile, ProfilePrimitive {
               let joined = middle + a else { return nil }
         return joined + b
     }
+
+    func preview(depth: Double) -> SketchNode? {
+        guard width > 0, length > 0 else { return nil }
+        return upright(.slot(length: max(length, width), width: width, height: depth + SideFrame.margin), depth: depth)
+    }
 }
 
 // a profile moved and turned on its side
@@ -233,6 +291,10 @@ public struct PlacedProfile: Profile, ProfilePrimitive {
         var s = profile.solid(depth: depth)
         if degrees != 0 { s = s?.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180) }
         return s?.translated(by: SIMD3(x, y, 0))
+    }
+
+    func preview(depth: Double) -> SketchNode? {
+        profile.sketchTool(depth: depth)?.placed(Rigid.translation(SIMD3(x, y, 0)).after(.rotation(SIMD3(0, 0, 1), degrees * .pi / 180)))
     }
 }
 

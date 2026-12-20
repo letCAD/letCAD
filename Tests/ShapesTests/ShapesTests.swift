@@ -1,3 +1,4 @@
+import Foundation
 import OCCTSwift
 import Testing
 @testable import Shapes
@@ -119,5 +120,53 @@ private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
         let built = enclosure.build()
         #expect(built.issues.isEmpty)
         #expect(built["body"]?.solidCount == 1)
+    }
+
+    // MARK: - Instant preview
+
+    // the preview places solids with its own sizes, so they must match OpenCascade's
+    @Test func previewBoundsMatchTheExactOnes() throws {
+        let solids: [any Solid] = [
+            Box(60, 40, 25), Cylinder(⌀10, h: 4), Cone(⌀8, ⌀2, h: 5), Sphere(r: 3),
+            Stack(.up) { Cylinder(⌀33.3, h: 59.4); Cylinder(⌀8, h: 2.1) },
+            Stack(.right, spacing: 5) { Box(10); Cylinder(⌀6, h: 3); Box(10) },
+            Box(20, 10, 2).rotated(30), Cylinder(⌀10, h: 20).rotated(90, around: .x).offset(y: 4),
+            Box(10).offset(x: 10).mirrored(.x),
+            Box(60, 40, 25).rounded(3, edges: .vertical).hollow(wall: 2, open: .top),
+        ]
+        for solid in solids {
+            let exact = try #require(render(solid).bounds)
+            let preview = try #require(sketched(solid).bounds)
+            #expect((0..<3).allSatisfy { near(exact.min[$0], preview.min[$0], 0.01) && near(exact.max[$0], preview.max[$0], 0.01) },
+                    "\(type(of: solid)): exact \(exact.min) \(exact.max), preview \(preview.min) \(preview.max)")
+        }
+    }
+
+    @Test func previewKeepsPartsAndSaysWhatItCantShow() throws {
+        let json = Group {
+            Box(30, 20, 5).rounded(1, edges: .top.excluding(.front)).part("base")
+            Cylinder(d: 5, h: 20).ghost("pin")
+            Shape.box(origin: SIMD3(20, 0, 0), width: 1, height: 1, depth: 1)
+        }.previewJSON()
+        let tree = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let parts = try #require(tree["parts"] as? [[String: Any]])
+        #expect(parts.map { $0["name"] as? String } == ["body", "base", "pin"])
+        #expect(parts.map { $0["opaque"] as? Bool } == [true, false, false])  // the raw shape keeps its mesh
+        #expect(parts[2]["ghost"] as? Bool == true)
+        #expect((tree["issues"] as? [String])?.count == 2)  // the custom edge rule and the raw shape
+    }
+
+    @Test func previewRoundsBoxesAndCylinders() {
+        func round(_ s: some Solid) -> SketchNode.Rounding? {
+            var k = sketched(s)
+            switch k.fused() {
+            case .box(_, let r)?, .cylinder(_, _, let r)?, .placed(_, .box(_, let r))?, .placed(_, .cylinder(_, _, let r))?: return r
+            default: return nil
+            }
+        }
+        #expect(round(Box(60, 40, 25).rounded(3, edges: .vertical)) == .init(vertical: 3, top: 0, bottom: 0))
+        #expect(round(Cylinder(⌀12, h: 2).rounded(1.4, edges: .top)) == .init(vertical: 0, top: 1.4, bottom: 0))
+        #expect(round(Cylinder(⌀12, h: 2).offset(z: 5).rotated(180, around: .x).rounded(1, edges: .top)) == .init(vertical: 0, top: 0, bottom: 1))
+        #expect(round(Box(10).rounded(2)) == .init(vertical: 2, top: 2, bottom: 2))
     }
 }

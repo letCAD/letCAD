@@ -81,4 +81,25 @@ public struct Stack: Solid, Primitive {
         }
         return result
     }
+
+    // the same placing, with the preview's sizes
+    func sketch() -> Sketched {
+        var result = Sketched()
+        var reached: Double?
+        let i = direction.axis.index
+        for child in children {
+            var piece = sketched(child)
+            guard let b = piece.bounds else { result.merge(piece); continue }
+            let (start, end) = direction.sign > 0 ? (b.min[i], b.max[i]) : (-b.max[i], -b.min[i])
+            if let before = reached {
+                let shift = (before + spacing - start) * direction.sign
+                if abs(shift) > 1e-9 { piece = piece.placed(.translation(direction.axis.vector * shift)) }
+                reached = before + spacing + (end - start)
+            } else {
+                reached = end
+            }
+            result.merge(piece)
+        }
+        return result
+    }
 }

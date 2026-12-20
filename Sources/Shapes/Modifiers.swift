@@ -6,27 +6,34 @@ public struct Modified: Solid, Primitive {
     public typealias Body = Never
     let content: any Solid
     let change: (Rendered) -> Rendered
+    let preview: (Sketched) -> Sketched  // the same change in the instant preview
 
-    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered) { (self.content, self.change) = (content, change) }
+    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered, preview: @escaping (Sketched) -> Sketched) {
+        (self.content, self.change, self.preview) = (content, change, preview)
+    }
 
     func render() -> Rendered { change(Shapes.render(content)) }
+    func sketch() -> Sketched { preview(sketched(content)) }
 }
 
 // MARK: - Placing
 
 extension Solid {
     public func offset(x: Double = 0, y: Double = 0, z: Double = 0) -> Modified {
-        Modified(self) { $0.map("Moving") { $0.translated(by: SIMD3(x, y, z)) } }
+        Modified(self, { $0.map("Moving") { $0.translated(by: SIMD3(x, y, z)) } },
+                 preview: { $0.placed(.translation(SIMD3(x, y, z))) })
     }
 
     // turned around an axis through the origin, counterclockwise looking down the axis
     public func rotated(_ degrees: Double, around axis: Axis = .z) -> Modified {
-        Modified(self) { $0.map("Turning") { $0.rotated(axis: axis.vector, angle: degrees * .pi / 180) } }
+        Modified(self, { $0.map("Turning") { $0.rotated(axis: axis.vector, angle: degrees * .pi / 180) } },
+                 preview: { $0.placed(.rotation(axis.vector, degrees * .pi / 180)) })
     }
 
     // reflected across the plane through the origin that the axis crosses: `.mirrored(.x)` swaps left and right
     public func mirrored(_ axis: Axis) -> Modified {
-        Modified(self) { $0.map("Mirroring") { $0.mirrored(planeNormal: axis.vector) } }
+        Modified(self, { $0.map("Mirroring") { $0.mirrored(planeNormal: axis.vector) } },
+                 preview: { $0.placed(.mirror(axis.vector)) })
     }
 }
 
@@ -38,20 +45,22 @@ extension Solid {
 extension Solid {
     public func adding(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
-        return Modified(self) { base in boolean(base, tool, "Adding") { $0 + $1 } }
+        return Modified(self, { base in boolean(base, tool, "Adding") { $0 + $1 } },
+                        preview: { base in sketchBoolean(base, tool) { .union([$0, $1]) } })
     }
 
     public func subtracting(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
-        return Modified(self) { base in
+        return Modified(self, { base in
             boolean(base, tool, "Subtracting", mustShrink: true) { $0 - $1 }
-        }
+        }, preview: { base in sketchBoolean(base, tool) { .subtract($0, $1) } })
     }
 
     // only what both have
     public func intersecting(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
-        return Modified(self) { base in boolean(base, tool, "Intersecting") { $0 & $1 } }
+        return Modified(self, { base in boolean(base, tool, "Intersecting") { $0 & $1 } },
+                        preview: { base in sketchBoolean(base, tool) { .intersect($0, $1) } })
     }
 }
 
@@ -84,23 +93,27 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
 extension Solid {
     // a part that is made: exported, checked and shown on its own, by name
     public func part(_ name: String, color: Int? = nil) -> Modified {
-        Modified(self) { named($0, name, ghost: false, color: color) }
+        Modified(self, { named($0, name, ghost: false, color: color) }, preview: { sketchNamed($0, name, ghost: false, color: color) })
     }
 
     // shown for reference but never made, such as the battery a case is for
     public func ghost(_ name: String = "ghost", color: Int? = nil) -> Modified {
-        Modified(self) { named($0, name, ghost: true, color: color) }
+        Modified(self, { named($0, name, ghost: true, color: color) }, preview: { sketchNamed($0, name, ghost: true, color: color) })
     }
 
     // any OCCTSwift operation the DSL doesn't have; a nil answer leaves the solid as it was, with a warning
     public func applying(_ step: String = "A custom step", _ change: @escaping (Shape) -> Shape?) -> Modified {
-        Modified(self) { input in
+        Modified(self, { input in
             var r = input
             guard let shape = r.fused() else { return r }
             guard let done = change(shape) else { r.issues.append("\(step) failed, the solid is shown without it"); return r }
             r.solids = [done]
             return r
-        }
+        }, preview: { input in
+            var r = input
+            r.issues.append("\(step) is not in the instant preview")
+            return r
+        })
     }
 }
 
