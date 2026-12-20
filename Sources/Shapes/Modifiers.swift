@@ -7,12 +7,18 @@ public struct Modified: Solid, Primitive {
     let content: any Solid
     let change: (Rendered) -> Rendered
     let preview: (Sketched) -> Sketched  // the same change in the instant preview
+    // rounding, hollowing and the like, which never move the solid's sides: while the viewer asks about a click, left
+    // out after the step it asks about, as they can't change where that step's solid ends up
+    let slow: Bool
 
-    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered, preview: @escaping (Sketched) -> Sketched) {
-        (self.content, self.change, self.preview) = (content, change, preview)
+    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered, preview: @escaping (Sketched) -> Sketched, slow: Bool = false) {
+        (self.content, self.change, self.preview, self.slow) = (content, change, preview, slow)
     }
 
-    func render() -> Rendered { change(Shapes.render(content)) }
+    func render() -> Rendered {
+        let input = Shapes.render(content)
+        return slow && Picking.isActive && !input.probes.isEmpty ? input : change(input)
+    }
     func sketch() -> Sketched { preview(sketched(content)) }
 }
 
@@ -71,6 +77,7 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
     var other = render(tool)
     result.issues += other.issues
     other.issues = []
+    let (tags, probes) = (other.tags, other.probes)  // a tagged tool stays known by its name, see Edges.of
     guard let other = other.fused() else { return result }  // nothing to do it with
     guard let shape = result.fused() else {
         result.issues.append("\(step): there is nothing to do it to")
@@ -86,6 +93,8 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
     }
     result.solids = [done]
     result.before = shape
+    result.tags += tags
+    result.probes += probes
     return result
 }
 
@@ -98,7 +107,7 @@ extension Solid {
             guard let shape = r.fused() else { return r }
             if let done = shape.unified() { r.solids = [done] } else { r.issues.append("Removing the seams failed, they are still there") }
             return r
-        }, preview: { $0 })
+        }, preview: { $0 }, slow: true)
     }
 }
 
@@ -181,5 +190,6 @@ func named(_ input: Rendered, _ name: String, ghost: Bool, color: Int?) -> Rende
     }
     r.solids = []
     r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color), at: 0)
+    Picking.capture(&r, part: name, shape)
     return r
 }
