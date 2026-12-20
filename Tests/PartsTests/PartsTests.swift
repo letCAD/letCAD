@@ -81,10 +81,12 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
 
     @Test func otherScrewsHaveTheirHeads() throws {
         let button = try #require(ButtonHeadScrew(.m4, length: 8).size)
-        // the dome is 2.2 high, but the socket takes its top: it ends where the hexagon's corners meet the dome
-        let (r, k, corner) = (3.8, 2.2, 2.5 / 3.0.squareRoot())
+        // the dome is 2.2 high, but the socket takes its top: it ends where the hexagon's flats, 1.25 mm from the axis, meet the dome
+        let (r, k, flat) = (3.8, 2.2, 2.5 / 2)
         let centre = (k * k - r * r) / (2 * k)
-        #expect(near(button.x, 7.6) && near(button.z, 8 + centre + ((k - centre) * (k - centre) - corner * corner).squareRoot()))
+        let top = centre + ((k - centre) * (k - centre) - flat * flat).squareRoot()
+        #expect(near(button.x, 7.6))
+        #expect(abs(button.z - (8 + top)) < 0.02)
         let countersunk = try #require(CountersunkScrew(.m5, length: 16).size)
         #expect(near(countersunk.x, 11.2) && near(countersunk.z, 16))  // overall length, head included
         #expect(ButtonHeadScrew(.m2, length: 6).build().issues.contains { $0.contains("M3") })
