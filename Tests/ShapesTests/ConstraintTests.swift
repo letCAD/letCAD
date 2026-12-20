@@ -78,10 +78,12 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
         #expect(near(o.start, [0, 0]))
         let corners = ends(o)
         #expect(corners.count == 4)
-        #expect(near(corners[0], [30, 0]) && near(corners[1], [30, 20]) && near(corners[2], [0, 20]) && near(corners[3], [0, 0]))
+        let rectangle: [SIMD2<Double>] = [[30, 0], [30, 20], [0, 20], [0, 0]]
+        #expect(zip(corners, rectangle).allSatisfy { near($0, $1) })
         let made = render(Extruded(o, h: 5))
         #expect(made.issues.isEmpty)
-        #expect(near(made.solids.first?.volume ?? 0, 30 * 20 * 5, 1e-3))
+        let box: Double = 30 * 20 * 5
+        #expect(near(made.solids.first?.volume ?? 0, box, 1e-3))
     }
 
     @Test func tangentArcsMakeASlot() {
@@ -94,10 +96,12 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
         }
         #expect(o.notes.isEmpty)
         let corners = ends(o)
-        #expect(near(corners[0], [10, -6]) && near(corners[1], [10, 6]) && near(corners[2], [-10, 6]) && near(corners[3], [-10, -6]))
+        let slotEnds: [SIMD2<Double>] = [[10, -6], [10, 6], [-10, 6], [-10, -6]]
+        #expect(zip(corners, slotEnds).allSatisfy { near($0, $1) })
         let made = render(Extruded(o, h: 2))
         #expect(made.issues.isEmpty)
-        #expect(near(made.solids.first?.volume ?? 0, (20 * 12 + .pi * 36) * 2, 1e-2))
+        let slot: Double = (20 * 12 + Double.pi * 36) * 2
+        #expect(near(made.solids.first?.volume ?? 0, slot, 1e-2))
     }
 
     @Test func roundedCornersFollowTheirSides() {
@@ -173,7 +177,8 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
         let made = render(Loft(sections))
         #expect(made.issues.isEmpty, "\(made.issues)")
         let volume = try #require(made.solids.first?.volume)
-        #expect(volume > 12 * .pi * tubeR * tubeR && volume < 12 * 2 * collarR * (top + collarR))
+        let least: Double = 12 * Double.pi * tubeR * tubeR, most: Double = 24 * collarR * (top + collarR)
+        #expect(volume > least && volume < most)
         #expect(render(Extruded(sections[0].outline, h: 6.5)).issues.isEmpty)
     }
 
