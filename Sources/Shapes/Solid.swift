@@ -156,6 +156,8 @@ struct Rendered {
     var issues: [String] = []
     var wall: Double? = nil  // set by `hollow`, so a cut on a face knows how deep the wall is
     var before: Shape? = nil  // the solid before the last boolean, so `Edges.new` can tell which edges it made
+    var tags: [Tag] = []  // solids marked with `tagged`, where they are now, for `Edges.of`
+    var probes: [Probe] = []  // where the solid a click in the viewer asked about went, see Picking
 
     var isEmpty: Bool { solids.isEmpty && parts.isEmpty }
 
@@ -166,6 +168,8 @@ struct Rendered {
         parts += other.parts
         issues += other.issues
         wall = wall ?? other.wall
+        tags += other.tags
+        probes += other.probes
     }
 
     // the solids joined into one, for an operation that needs a single shape
@@ -191,6 +195,8 @@ struct Rendered {
             return p
         }
         out.before = before.flatMap(change)
+        out.tags = tags.map { Tag(name: $0.name, shape: change($0.shape) ?? $0.shape) }
+        out.probes = probes.map { $0.moved(change) }
         if failed { out.issues.append("\(step) failed, a shape was left where it was") }
         return out
     }

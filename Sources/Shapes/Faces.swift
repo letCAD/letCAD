@@ -41,7 +41,7 @@ extension Solid {
             r.solids = [.shell(wall: wall, open: sides, node)]
             r.wall = wall
             return r
-        })
+        }, slow: true)
     }
 }
 
@@ -345,6 +345,6 @@ extension Solid {
             var r = input
             r.issues.append("\(name) is shown upright in the instant preview")
             return r
-        })
+        }, slow: true)
     }
 }

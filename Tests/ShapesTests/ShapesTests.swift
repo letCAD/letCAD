@@ -463,4 +463,61 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         let tree = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
         #expect((tree["issues"] as? [String])?.count == 3)  // the sweep, the chamfer and the draft
     }
+
+    // MARK: - Edges by what they belong to, and picked in the viewer
+
+    @Test func edgesOfATaggedSolidFollowIt() throws {
+        // a blind hole from z = 5, standing out of the top: its rim at the top, its floor's edge at 5
+        let made = render(Box(20, 20, 10).subtracting { Cylinder(d: 6, h: 6).offset(z: 5).tagged("hole") }.offset(x: 30))
+        let shape = try #require(made.solids.first)
+        func edges(_ s: Edges) -> [OCCTSwift.Edge] { s.select(in: shape, before: made.before, tags: made.tags) }
+        #expect(edges(.of("hole")).count == 2)  // the two circles, not the seam down the side
+        #expect(edges(.of("hole").and(.circles)).count == 2)
+        let rim = edges(.of("hole").and(.circles).at(.top)), floor = edges(.of("hole").at(.bottom))
+        #expect(rim.count == 1 && floor.count == 1)
+        #expect(near(rim.first?.bounds?.max.z ?? 0, 10) && near(floor.first?.bounds?.max.z ?? 0, 5))
+        #expect(near(floor.first?.bounds?.min.x ?? 0, 27))  // moved with the box
+        #expect(edges(.of("nothing")).isEmpty && edges(.of("hole").and(.front)).isEmpty)
+        // a tagged solid can be rounded by its name
+        let rounded = render(Box(20, 20, 10).subtracting { Cylinder(d: 6, h: 20).offset(z: -1).tagged("hole") }.chamfered(0.5, edges: .of("hole")))
+        #expect(rounded.issues.isEmpty)
+    }
+
+    private struct Picked: Decodable {
+        let rule: String
+        let count: Int
+        let stable: Bool
+        let picked: String
+        let edges: [[[Double]]]
+        let error: String?
+    }
+
+    private func pick(_ solid: some Solid, line: Int?, part: String, at points: [[Double]]) throws -> Picked {
+        let file = line == nil ? "" : #""file":"ShapesTests.swift","line":\#(line!),"#
+        let points = points.map { "[\($0.map { "\($0)" }.joined(separator: ","))]" }.joined(separator: ",")
+        let json = Picking.answer(#"{\#(file)"part":"\#(part)","points":[\#(points)],"reach":0.3}"#) { solid }
+        return try JSONDecoder().decode(Picked.self, from: Data(json.utf8))
+    }
+
+    @Test func aClickOnAnEdgeBecomesARuleAboutWhatItIs() throws {
+        // the chamfer is asked about; the plate is turned and moved after it, as a model places its parts
+        let line = #line; let plate = Box(20, 20, 10).subtracting { Cylinder(d: 6, h: 6).offset(z: 5).tagged("hole") }.chamfered(0.5).rotated(90).offset(x: 100).part("plate")
+        // the floor's edge of the hole, at (0, 3, 5) before turning
+        let floor = try pick(plate, line: line, part: "plate", at: [[97, 0, 5]])
+        #expect(floor.error == nil)
+        #expect(floor.rule == #".of("hole").at(.bottom)"# && floor.count == 1 && floor.stable && floor.picked == "edge")
+        #expect(floor.edges.first?.allSatisfy { near($0[2], 5) && near(hypot($0[0] - 100, $0[1]), 3, 0.01) } == true)
+        // an upright corner, at (10, 10) before turning
+        let corner = try pick(plate, line: line, part: "plate", at: [[90, 10, 4]])
+        #expect(corner.rule == ".back.and(.right)" && corner.count == 1)
+        // inside the top face: its four sides and the hole's rim, every edge at the top
+        let face = try pick(plate, line: line, part: "plate", at: [[95, 5, 10]])
+        #expect(face.rule == ".top" && face.count == 5 && face.picked == "face")
+        // two upright corners side by side
+        let two = try pick(plate, line: line, part: "plate", at: [[90, 10, 4], [90, -10, 4]])
+        #expect(two.rule == ".back.and(.vertical)" && two.count == 2 && two.picked == "edges")
+        // a line that isn't there
+        let missing = try pick(plate, line: line + 50, part: "plate", at: [[100, 3, 5]])
+        #expect(missing.error != nil)
+    }
 }

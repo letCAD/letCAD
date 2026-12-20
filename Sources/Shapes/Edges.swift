@@ -19,23 +19,50 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         public let kind: Kind
         public let length: Double
         public let isNew: Bool  // not on the solid as it was before the last boolean or cut
+        let tags: Tags?  // the solids marked with `tagged`, for `.of`
+        let index: Int  // in the solid's `edges()`
+
+        // along the surface of a solid marked `.tagged(name)`, all the way, and not the seam of a round face
+        public func lies(on tag: String) -> Bool {
+            guard let tags, let shapes = tags.shapes[tag], points.count > 2 else { return false }
+            let probes = [points[points.count / 3], points[points.count / 2], points[2 * points.count / 3]]
+            return shapes.contains { shape in probes.allSatisfy { shape.classify(point: $0, tolerance: Edges.tolerance * 10) == .onBoundary } }
+                && !tags.isSeam(index)
+        }
     }
 
     public enum Kind: Sendable {
         case line, circle, curve
     }
 
-    let test: @Sendable (Edge) -> Bool
+    // which of the solid's edges the rule takes, given all of them: most rules look at one edge at a time,
+    // `at(_:)` compares an edge with the others
+    let choose: @Sendable ([Edge]) -> [Bool]
     // what the instant preview knows the rule takes: all, vertical, top, bottom; nil for a rule it can't read
     let hint: Set<String>?
     private(set) var mayBeNone = false
 
-    public init(_ test: @escaping @Sendable (Edge) -> Bool) { (self.test, hint) = (test, nil) }
-    init(hint: Set<String>, _ test: @escaping @Sendable (Edge) -> Bool) { (self.test, self.hint) = (test, hint) }
+    public init(_ test: @escaping @Sendable (Edge) -> Bool) {
+        choose = { edges in edges.map(test) }
+        hint = nil
+    }
+
+    init(hint: Set<String>, _ test: @escaping @Sendable (Edge) -> Bool) {
+        choose = { edges in edges.map(test) }
+        self.hint = hint
+    }
+
+    init(all choose: @escaping @Sendable ([Edge]) -> [Bool]) {
+        self.choose = choose
+        hint = nil
+    }
 
     // any of them
     public init(arrayLiteral rules: Edges...) {
-        test = { edge in rules.contains { $0.test(edge) } }
+        choose = { edges in
+            let taken = rules.map { $0.choose(edges) }
+            return edges.indices.map { i in taken.contains { $0[i] } }
+        }
         hint = rules.allSatisfy { $0.hint != nil } ? rules.reduce(into: Set<String>()) { $0.formUnion($1.hint!) } : nil
     }
 
@@ -97,15 +124,36 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     //     Box(40, 30, 10).subtracting { Cylinder(d: 8, h: 20) }.chamfered(0.8, edges: .new)
     public static let new = Edges { $0.isNew }
 
+    // The edges along the surface of a solid marked with `.tagged(name)`, wherever it is now and however many
+    // steps ago it was added or cut. Clicking an edge in the viewer writes these for you.
+    //
+    //     Box(40, 30, 10)
+    //         .subtracting { Cylinder(d: 8, h: 20).tagged("hole") }
+    //         .rounded(2, edges: .of("box"))  // nothing else is tagged "box", so no edge matches
+    //         .chamfered(0.5, edges: .of("hole").at(.top))  // the hole's rim on top, not the one underneath
+    public static func of(_ tag: String) -> Edges { Edges { $0.lies(on: tag) } }
+
     public func excluding(_ other: Edges) -> Edges {
-        let test = self.test
-        return Edges { edge in test(edge) && !other.test(edge) }
+        let choose = self.choose
+        return Edges(all: { edges in zip(choose(edges), other.choose(edges)).map { $0 && !$1 } })
     }
 
     // both
     public func and(_ other: Edges) -> Edges {
-        let test = self.test
-        return Edges { edge in test(edge) && other.test(edge) }
+        let choose = self.choose
+        return Edges(all: { edges in zip(choose(edges), other.choose(edges)).map { $0 && $1 } })
+    }
+
+    // Of the edges this rule takes, the ones furthest that way: `.of("hole").at(.top)` is the hole's top rim
+    // wherever the hole ends, which `.top` alone can't say when the hole stops inside the solid
+    public func at(_ side: Side) -> Edges {
+        let choose = self.choose
+        return Edges(all: { edges in
+            let taken = choose(edges), i = side.axis.index
+            let along = zip(edges, taken).filter { $0.1 }.flatMap { pair in pair.0.points.map { $0[i] } }
+            guard let end = side.sign > 0 ? along.max() : along.min() else { return taken }
+            return zip(edges, taken).map { edge, take in take && edge.points.allSatisfy { abs($0[i] - end) < Edges.tolerance } }
+        })
     }
 
     // the same rule, without a note when no edge matches: for edges that are only there at some sizes
@@ -117,11 +165,13 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
 
     static let tolerance = 1e-4
 
-    // the edges of the shape this selector takes; `before` is the solid before the last boolean, for `.new`
-    func select(in shape: Shape, before: Shape? = nil) -> [OCCTSwift.Edge] {
+    // what rules see of each of the shape's edges, in the order of `shape.edges()`
+    static func seen(in shape: Shape, before: Shape? = nil, tags: [Tag] = []) -> [Edge] {
         guard let b = shape.tightBounds else { return [] }
         let old = before.map { OldEdges($0) }
-        return shape.edges().filter { e in
+        let all = shape.edges()
+        let marked = tags.isEmpty ? nil : Tags(tags, shape, all)
+        return all.map { e in
             let points = e.points(count: 9)
             let kind: Kind = switch e.curveType {
             case .line: .line
@@ -129,8 +179,54 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
             default: .curve
             }
             let isNew = old.map { !$0.contains(points) } ?? false
-            return test(Edge(points: points, min: b.min, max: b.max, kind: kind, length: e.length, isNew: isNew))
+            return Edge(points: points, min: b.min, max: b.max, kind: kind, length: e.length, isNew: isNew, tags: marked, index: e.index)
         }
+    }
+
+    // the edges of the shape this selector takes; `before` is the solid before the last boolean, for `.new`
+    func select(in shape: Shape, before: Shape? = nil, tags: [Tag] = []) -> [OCCTSwift.Edge] {
+        let taken = choose(Edges.seen(in: shape, before: before, tags: tags))
+        return zip(shape.edges(), taken).filter { $0.1 }.map { $0.0 }
+    }
+}
+
+// a solid marked with `tagged`, where it is now
+struct Tag {
+    let name: String
+    let shape: Shape
+}
+
+// the tagged solids by name, shared by every edge of one selection
+final class Tags: @unchecked Sendable {
+    let shapes: [String: [Shape]]
+    private let solid: Shape
+    private let edges: [OCCTSwift.Edge]
+
+    init(_ tags: [Tag], _ solid: Shape, _ edges: [OCCTSwift.Edge]) {
+        shapes = Dictionary(grouping: tags, by: \.name).mapValues { $0.map(\.shape) }
+        (self.solid, self.edges) = (solid, edges)
+    }
+
+    // where a round face meets itself: not an edge anyone rounds
+    func isSeam(_ i: Int) -> Bool {
+        guard edges.indices.contains(i) else { return false }
+        return edges[i].adjacentFaces(in: solid)?.contains { edges[i].isSeam(on: $0) } ?? false
+    }
+}
+
+extension Solid {
+    // Gives the solid a name that edge rules can use after it has been joined or cut: `.of("hole")` takes the
+    // edges along its surface, wherever the sizes put it. It changes nothing else.
+    //
+    //     .subtracting { Cylinder(d: 8, h: 20).tagged("hole") }
+    //     .chamfered(0.5, edges: .of("hole"))
+    public func tagged(_ name: String) -> Modified {
+        Modified(self, { input in
+            var r = input
+            guard let shape = r.fused() else { return r }
+            r.tags.append(Tag(name: name, shape: shape))
+            return r
+        }, preview: { $0 })
     }
 }
 
@@ -161,11 +257,12 @@ func length(_ v: SIMD3<Double>) -> Double { (v * v).sum().squareRoot() }
 extension Solid {
     // Rounds the chosen edges. A radius that is too big is tried at 75% and 50% before giving up,
     // with a warning either way, so the rest of the model still shows.
-    public func rounded(_ radius: Double, edges selector: Edges = .all) -> Modified {
+    public func rounded(_ radius: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
         Modified(self, { input in
             var r = input
+            if Picking.capture(&r, file, line) { return r }
             guard radius > 0, let shape = r.fused() else { return r }
-            let edges = selector.select(in: shape, before: r.before)
+            let edges = selector.select(in: shape, before: r.before, tags: r.tags)
             guard !edges.isEmpty else {
                 r.issues.append("Rounding \(radius) mm: no edge matches")
                 return r
@@ -188,7 +285,7 @@ extension Solid {
                 r.issues.append("Rounding \(radius) mm: these edges are shown sharp in the instant preview")
             }
             return r
-        })
+        }, slow: true)
     }
 }
 
@@ -197,25 +294,29 @@ extension Solid {
     // An edge takes the first radius whose rule it matches.
     //
     //     .rounded([(4, strapEdges), (6, .back), (1.5, .front)])
-    public func rounded(_ roundings: [(radius: Double, edges: Edges)]) -> Modified { rounded(firstOf: [roundings]) }
+    public func rounded(_ roundings: [(radius: Double, edges: Edges)], file: String = #fileID, line: Int = #line) -> Modified {
+        rounded(firstOf: [roundings], file: file, line: line)
+    }
 
     // The same with other choices to fall back on: the first that works at full size is used, and only the last one is
     // made smaller. For edges where OpenCascade takes some radii and fails on others close by.
     //
     //     .rounded(firstOf: [[(3, sides), (2, tips)], [(3, sides), (1.7, tips)]])
-    public func rounded(firstOf choices: [[(radius: Double, edges: Edges)]]) -> Modified {
+    public func rounded(firstOf choices: [[(radius: Double, edges: Edges)]], file: String = #fileID, line: Int = #line) -> Modified {
         func name(_ roundings: [(radius: Double, edges: Edges)]) -> String {
             "Rounding " + roundings.map { "\(($0.radius * 1000).rounded() / 1000)" }.joined(separator: ", ") + " mm"
         }
         return Modified(self, { input in
             var r = input
+            if Picking.capture(&r, file, line) { return r }
             guard let shape = r.fused() else { return r }
+            let seen = Edges.seen(in: shape, before: r.before, tags: r.tags), all = shape.edges()
             for (i, roundings) in choices.enumerated() {
                 let last = i == choices.count - 1
                 var taken = Set<Int>()
                 var list: [(edgeIndex: Int, radius: Double)] = []
                 for (radius, edges) in roundings {
-                    let mine = edges.select(in: shape, before: r.before).filter { taken.insert($0.index).inserted }
+                    let mine = zip(all, edges.choose(seen)).filter { $0.1 }.map { $0.0 }.filter { taken.insert($0.index).inserted }
                     if i == 0, radius > 0, mine.isEmpty, !edges.mayBeNone { r.issues.append("\(name(roundings)): no edge matches for \(radius) mm") }
                     if radius > 0.05 { list += mine.map { (edgeIndex: $0.index, radius: radius) } }
                 }
@@ -236,7 +337,7 @@ extension Solid {
                 r.issues.append("\(name(first)): these edges are shown sharp in the instant preview")
             }
             return r
-        })
+        }, slow: true)
     }
 }
 
@@ -247,11 +348,12 @@ extension Solid {
     // big is tried at 75% and 50% first.
     //
     //     Box(40, 30, 10).chamfered(1, edges: .top)
-    public func chamfered(_ size: Double, edges selector: Edges = .all) -> Modified {
+    public func chamfered(_ size: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
         Modified(self, { input in
             var r = input
+            if Picking.capture(&r, file, line) { return r }
             guard size > 0, let shape = r.fused() else { return r }
-            let edges = selector.select(in: shape, before: r.before)
+            let edges = selector.select(in: shape, before: r.before, tags: r.tags)
             guard !edges.isEmpty else {
                 r.issues.append("Chamfering \(size) mm: no edge matches")
                 return r
@@ -270,18 +372,19 @@ extension Solid {
             var r = input
             if size > 0 { r.issues.append("Chamfering \(size) mm: these edges are shown sharp in the instant preview") }
             return r
-        })
+        }, slow: true)
     }
 
     // Rounding that grows or shrinks along each edge, from `start` at one end to `end` at the other
     //
     //     .rounded(from: 1, to: 4, edges: .vertical.and(.back))
-    public func rounded(from start: Double, to end: Double, edges selector: Edges) -> Modified {
+    public func rounded(from start: Double, to end: Double, edges selector: Edges, file: String = #fileID, line: Int = #line) -> Modified {
         let name = "Rounding \(start) to \(end) mm"
         return Modified(self, { input in
             var r = input
+            if Picking.capture(&r, file, line) { return r }
             guard start > 0, end > 0, let shape = r.fused() else { return r }
-            let edges = selector.select(in: shape, before: r.before)
+            let edges = selector.select(in: shape, before: r.before, tags: r.tags)
             guard !edges.isEmpty else {
                 r.issues.append("\(name): no edge matches")
                 return r
@@ -300,6 +403,6 @@ extension Solid {
             var r = input
             r.issues.append("\(name): these edges are shown sharp in the instant preview")
             return r
-        })
+        }, slow: true)
     }
 }
