@@ -41,6 +41,18 @@ extension Solid {
         Modified(self, { $0.map("Mirroring") { $0.mirrored(planeNormal: axis.vector) } },
                  preview: { $0.placed(.mirror(axis.vector)) })
     }
+
+    // `count` copies turned evenly around an axis through the origin, the first where this one is: ribs round a
+    // knob, slots round a skirt. `over: 180` spreads them over half a turn, for a solid that crosses the axis
+    // and so makes two of each
+    //
+    //     Box(14, 1.2, 10).repeated(3, over: 180)   // six ribs, every 60°
+    public func repeated(_ count: Int, around axis: Axis = .z, over degrees: Double = 360) -> Group {
+        let step = degrees / Double(max(count, 1))
+        return Group {
+            for i in 0..<max(count, 0) { self.rotated(step * Double(i), around: axis) }
+        }
+    }
 }
 
 // MARK: - Booleans

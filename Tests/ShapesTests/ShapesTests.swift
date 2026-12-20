@@ -520,4 +520,19 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         let missing = try pick(plate, line: line + 50, part: "plate", at: [[100, 3, 5]])
         #expect(missing.error != nil)
     }
+
+    @Test func copiesTurnEvenlyRoundAnAxis() throws {
+        // four boxes off the axis, one each way: they don't touch, so four times the volume
+        let four = Box(4, 2, 3).offset(x: 6).repeated(4)
+        #expect(near(four.volume ?? 0, 4 * 24))
+        let b = try #require(extent(four))
+        #expect(near(b.min.x, -8) && near(b.max.x, 8) && near(b.min.y, -8) && near(b.max.y, 8))
+        // a box across the axis spread over half a turn: two crossing bars, the middle counted once
+        #expect(near(Box(10, 1, 1).repeated(2, over: 180).volume ?? 0, 19))
+        // the same as writing the turns out
+        let ribs = Box(12, 1.2, 5).repeated(3, over: 180)
+        let written = Group { for i in 0..<3 { Box(12, 1.2, 5).rotated(60 * Double(i)) } }
+        #expect(near(ribs.volume ?? 0, written.volume ?? -1))
+        #expect(Box(3).repeated(0).build().parts.isEmpty)
+    }
 }

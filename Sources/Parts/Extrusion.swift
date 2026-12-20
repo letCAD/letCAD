@@ -1,4 +1,3 @@
-import Foundation
 import Shapes
 
 // T-slot aluminium extrusion of the 20 series (2020, 2040, 2060, 2080), slot 6, standing on z = 0 and going up
@@ -36,36 +35,33 @@ public struct Extrusion: Solid {
     public var width: Double { Self.grid }
     public var depth: Double { Self.grid * Double(profile.units) }
 
-    // the cross section of one 20 x 20 square, around the origin
-    static var section: Outline {
-        let (h, o, c) = (grid / 2, slotOpening / 2, cavityWidth / 2)
-        let lipEnd = h - lip, bottom = h - slotDepth
-        let flank = lipEnd - 1  // the cavity is full width 1 mm behind the lip, then narrows at 45°
-        // along the +X face going up, then turned for the other three
-        let notch: [SIMD2<Double>] = [
-            [h, -o], [lipEnd, -o], [lipEnd, -c], [flank, -c], [flank - (c - o), -o], [bottom, -o],
-            [bottom, o], [flank - (c - o), o], [flank, c], [lipEnd, c], [lipEnd, o], [h, o],
-        ]
-        var points: [SIMD2<Double>] = []
-        for side in 0..<4 {
-            let a = Double(side) * .pi / 2
-            let turn = { (p: SIMD2<Double>) in SIMD2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) }
-            points += ([SIMD2(h, -h)] + notch).map(turn)
+    // One T-slot, as the cutter for the +X face, drawn from the outside in: the opening through the lip, the
+    // cavity behind it where a T-nut turns, its 45° flanks back to the opening's width, and the floor.
+    // Half is drawn and mirrored across the slot's middle; it starts 1 mm outside the face so the cut is clean.
+    static var slot: Outline {
+        let face = grid / 2
+        return Outline(mirroredAcross: .x) {
+            let outside = Line(), opening = Line(), underLip = Line(), cavity = Line(), flank = Line(), neck = Line(), floor = Line()
+            outside.start == [face + 1, 0]; outside.heading == 90; outside.length == slotOpening / 2
+            opening.heading == 180; opening.end.x == face - lip
+            underLip.heading == 90; underLip.end.y == cavityWidth / 2
+            cavity.heading == 180; cavity.length == 1  // full width 1 mm behind the lip
+            flank.heading == 225; flank.end.y == slotOpening / 2
+            neck.heading == 180; neck.end.x == face - slotDepth
+            floor.heading == -90; floor.end.y == 0
         }
-        return Outline(points)
+    }
+
+    // one 20 x 20 square: a T-slot in each face, and the bore down the middle
+    var square: some Solid {
+        Box(Self.grid, Self.grid, length)
+            .subtracting {
+                Extruded(Self.slot, h: length + 2).offset(z: -1).repeated(4)
+                Cylinder(d: Self.bore, h: length + 2).offset(z: -1)
+            }
     }
 
     public var body: some Solid {
-        let squares = profile.units
-        Group {
-            for i in 0..<squares {
-                Extruded(Self.section, h: length).offset(y: (Double(i) - Double(squares - 1) / 2) * Self.grid)
-            }
-        }
-        .subtracting {
-            for i in 0..<squares {
-                Cylinder(d: Self.bore, h: length + 2).offset(y: (Double(i) - Double(squares - 1) / 2) * Self.grid, z: -1)
-            }
-        }
+        square.at(Pattern.row(profile.units, spacing: Self.grid, along: .y))
     }
 }
