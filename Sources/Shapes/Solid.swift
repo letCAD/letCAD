@@ -155,10 +155,13 @@ struct Rendered {
     var parts: [Part] = []  // named, kept apart from the solids
     var issues: [String] = []
     var wall: Double? = nil  // set by `hollow`, so a cut on a face knows how deep the wall is
+    var before: Shape? = nil  // the solid before the last boolean, so `Edges.new` can tell which edges it made
 
     var isEmpty: Bool { solids.isEmpty && parts.isEmpty }
 
     mutating func merge(_ other: Rendered) {
+        // the edges a boolean made are only known while its result is alone
+        before = isEmpty ? other.before : other.isEmpty ? before : nil
         solids += other.solids
         parts += other.parts
         issues += other.issues
@@ -187,6 +190,7 @@ struct Rendered {
             if let moved = change(part.shape) { p.shape = moved } else { failed = true }
             return p
         }
+        out.before = before.flatMap(change)
         if failed { out.issues.append("\(step) failed, a shape was left where it was") }
         return out
     }

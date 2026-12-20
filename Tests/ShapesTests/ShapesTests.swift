@@ -7,6 +7,7 @@ import Testing
 // shares geometry between shapes, and isn't safe to use from several threads at once.
 private func near(_ a: Double, _ b: Double, _ tolerance: Double = 1e-3) -> Bool { abs(a - b) < tolerance }
 private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
+private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -1 }
 
 @Suite(.serialized) struct ShapesTests {
     @Test func buildingBlocksStandCentredOnTheGround() throws {
@@ -122,6 +123,93 @@ private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
         #expect(built["body"]?.solidCount == 1)
     }
 
+    // MARK: - Outlines, cables and threads
+
+    // straight sides, one round end and one soft corner
+    private func tongue(_ width: Double) -> Outline {
+        Outline(from: [0, 0], .line(to: [10, 0]), .arc(through: [10 + width / 2, width / 2], to: [10, width]),
+                .curve([6, width], [0, width], to: [0, width / 2]))
+    }
+
+    @Test func outlinesAreExtruded() throws {
+        let triangle = render(Extruded(Outline([[0, 0], [10, 0], [0, 10]]), h: 4))
+        #expect(near(volume(triangle), 200))
+        let nut = try #require(extent(Extruded(.regular(6, acrossFlats: 5.5), h: 4)))
+        #expect(near(nut.max.y, 2.75) && near(nut.max.x, 2.75 / cos(.pi / 6)) && near(nut.min.z, 0) && near(nut.max.z, 4))
+        let slot = try #require(extent(Extruded(Slot(20, 6), h: 3)))
+        #expect(near(slot.max.x, 10) && near(slot.max.y, 3) && near(slot.min.z, 0) && near(slot.max.z, 3))
+        let curved = try #require(extent(Extruded(tongue(6), h: 2)))
+        #expect(near(curved.max.x, 13) && near(curved.max.y, 6) && near(curved.min.x, 0))
+    }
+
+    @Test func outlinesCutThroughASide() throws {
+        // the same cut as the ready-made profile
+        let drawn = render(Box(20).cut(on: .top, depth: 5) { Outline([[-5, -5], [5, -5], [5, 5], [-5, 5]]) })
+        let ready = render(Box(20).cut(on: .top, depth: 5) { Rectangle(10, 10) })
+        #expect(drawn.issues.isEmpty && volume(drawn) < 8000 && near(volume(drawn), volume(ready)))
+    }
+
+    @Test func loftJoinsOutlinesOfTheSameKind() throws {
+        let square = { (w: Double) in Outline([[-w, -w], [w, -w], [w, w], [-w, w]]) }
+        let pyramid = render(Loft([(z: 10, outline: square(5)), (z: 0, outline: square(10))]))  // in any order
+        #expect(pyramid.issues.isEmpty && near(volume(pyramid), 10.0 / 3 * (400 + 100 + 200), 0.1))
+        #expect(render(Loft([(z: 0, outline: square(10)), (z: 10, outline: tongue(6))])).issues.count == 1)
+        #expect(render(Loft([(z: 0, outline: square(10))])).issues.count == 1)
+    }
+
+    @Test func cableFollowsItsPoints() throws {
+        let straight = render(Cable(through: [[0, 0, 0], [20, 0, 0]], ⌀2))
+        #expect(near(volume(straight), 20 * .pi, 0.01))
+        let bent = render(Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15], [20, 12, 15]], ⌀1.7))
+        let size = volume(bent)
+        #expect(bent.issues.isEmpty && bent.solids.count == 1 && abs(size / (.pi * 0.85 * 0.85 * 47) - 1) < 0.1)
+        #expect(render(Cable(through: [[0, 0, 0]], ⌀2)).issues.count == 1)
+    }
+
+    // a screw and its hole drawn from the same height line up: nothing of the screw is in the nut
+    @Test func threadsFitInEachOther() throws {
+        let screw = Cylinder(r: 9.8, h: 12).rotated(75).threaded(core: 9.8, depth: 1, pitch: 2.5, from: 2, to: 10)
+        let hole = Cylinder(r: 10, h: 12).rotated(75).threaded(core: 10, depth: 1, pitch: 2.5, from: 1.5, to: 10.5)
+        let made = render(screw)
+        #expect(made.issues.isEmpty && made.solids.count == 1 && made.solids[0].isValid)
+        #expect(near(made.bounds?.max.x ?? 0, 10.8, 0.05))
+        let nut = render(Cylinder(r: 14, h: 12).subtracting { hole })
+        #expect(nut.issues.isEmpty)
+        let both = made.solids[0].intersection(nut.solids[0])
+        #expect((both?.volume ?? 0) < 0.01)
+    }
+
+    @Test func aThreadThatCantBeMadeLeavesTheCore() throws {
+        let r = render(Cylinder(r: 10, h: 12).threaded(core: 10, depth: 0, pitch: 2.5, from: 2, to: 10))
+        #expect(r.issues.count == 1 && near(volume(r), .pi * 1200, 0.01))
+    }
+
+    @Test func severalRoundingsMeetAtACorner() throws {
+        let box = Box(40, 30, 20)
+        let r = render(box.rounded([(4, .vertical), (2, .top), (1, .all)]))
+        let size = volume(r)
+        #expect(r.issues.isEmpty && size < 24000 && size > 22000)
+        let none = Edges { _ in false }
+        #expect(render(box.rounded([(4, .vertical), (2, none)])).issues.count == 1)
+    }
+
+    @Test func seamsBetweenFlushBlocksGo() throws {
+        let wall = Group { Box(10); Box(10).offset(x: 10) }
+        #expect(render(wall.withoutSeams()).solids.first?.faces().count == 6)
+    }
+
+    @Test func onceIsMadeOnce() throws {
+        final class Count { var n = 0 }
+        let count = Count()
+        let shell = Box(10).applying { count.n += 1; return $0 }.once()
+        let built = Group {
+            shell.subtracting { Cylinder(r: 2, h: 10) }.part("a")
+            Box(4).intersecting { shell }.part("b")
+        }.build()
+        #expect(built.issues.isEmpty && built.printed.count == 2 && count.n == 1)
+        #expect(near(built["b"]?.volume ?? -1, 64))
+    }
+
     // MARK: - Instant preview
 
     // the preview places solids with its own sizes, so they must match OpenCascade's
@@ -133,6 +221,10 @@ private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
             Box(20, 10, 2).rotated(30), Cylinder(⌀10, h: 20).rotated(90, around: .x).offset(y: 4),
             Box(10).offset(x: 10).mirrored(.x),
             Box(60, 40, 25).rounded(3, edges: .vertical).hollow(wall: 2, open: .top),
+            Extruded(tongue(6), h: 4).rotated(90, around: .x), Extruded(.regular(6, acrossFlats: 5.5), h: 4),
+            Loft([(z: 0, outline: tongue(6)), (z: 5, outline: tongue(8))]),
+            Cable(through: [[0, 0, 0], [0, 0, 9]], ⌀2).offset(y: 3).once(),
+            Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15]], ⌀1.7).rotated(30),
         ]
         for solid in solids {
             let exact = try #require(render(solid).bounds)
@@ -168,5 +260,128 @@ private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
         #expect(round(Cylinder(⌀12, h: 2).rounded(1.4, edges: .top)) == .init(vertical: 0, top: 1.4, bottom: 0))
         #expect(round(Cylinder(⌀12, h: 2).offset(z: 5).rotated(180, around: .x).rounded(1, edges: .top)) == .init(vertical: 0, top: 0, bottom: 1))
         #expect(round(Box(10).rounded(2)) == .init(vertical: 2, top: 2, bottom: 2))
+    }
+
+    // MARK: - The rest of the DSL
+
+    @Test func aCutOnASideIsAsDeepAsAsked() throws {
+        let r = render(Box(20).cut(on: .top, depth: 5) { Rectangle(10, 10) })
+        #expect(r.issues.isEmpty && near(volume(r), 8000 - 500, 0.01))
+        let through = render(Box(20).cut(on: .front, depth: .all) { Circle(⌀4) })
+        #expect(near(volume(through), 8000 - .pi * 4 * 20, 0.05))
+    }
+
+    @Test func edgesArePickedByWhatTheyAre() throws {
+        let holed = Box(20, 20, 5).subtracting { Cylinder(⌀6, h: 10).offset(z: -1) }
+        let made = render(holed)
+        let shape = try #require(made.solids.first)
+        func count(_ s: Edges) -> Int { s.select(in: shape, before: made.before).count }
+        #expect(count(.straight) >= 12)  // the box, and the hole's seam
+        #expect(count(.circles) >= 2)  // the rims of the hole, maybe split at a seam
+        #expect(count(.circles.and(.top)) == count(.circles) / 2)
+        #expect(count(.longer(than: 19)) == 8)
+        #expect(count(.within(z: 4...6)) == 4 + count(.circles) / 2)
+        // what the cut made: the hole's rims and its seam, never the box's own edges
+        #expect(count(.new) > 0 && count(.new.and(.straight)) <= 1 && count(.new.and(.longer(than: 19))) == 0)
+    }
+
+    @Test func theEdgesACutMadeCanBeChamfered() throws {
+        let plain = render(Box(20, 20, 5).subtracting { Cylinder(⌀6, h: 10).offset(z: -1) })
+        let r = render(Box(20, 20, 5).subtracting { Cylinder(⌀6, h: 10).offset(z: -1) }.chamfered(0.5, edges: .new.and(.circles)))
+        #expect(r.issues.isEmpty && volume(r) < volume(plain) - 1)
+        #expect(render(Box(10).chamfered(0.5, edges: .new)).issues.count == 1)  // no cut, so nothing is new
+    }
+
+    @Test func chamfersAndVariableRounding() throws {
+        let box = render(Box(20, 20, 10).chamfered(1, edges: .top))
+        // four 45° bevels of 1 mm along 20 mm edges take away about 4 x 20 x 0.5
+        #expect(box.issues.isEmpty && abs(volume(box) - (4000 - 40)) < 2)
+        let growing = render(Box(20, 20, 10).rounded(from: 1, to: 4, edges: .vertical.and(.front)))
+        #expect(growing.issues.isEmpty && volume(growing) < 4000 && volume(growing) > 3950)
+        #expect(render(Box(10).chamfered(20)).issues.contains { $0.contains("left sharp") || $0.contains("reduced") })
+    }
+
+    @Test func draftNarrowsTheSidesGoingUp() throws {
+        let r = render(Box(20, 20, 10).drafted(5))
+        let shape = try #require(r.solids.first)
+        #expect(r.issues.isEmpty && volume(r) < 4000)
+        // the top is smaller than the bottom, which keeps its size
+        let top = try #require(shape.faces().first { $0.isUpwardFacing() }?.bounds)
+        let bottom = try #require(shape.faces().first { $0.isDownwardFacing() }?.bounds)
+        #expect(near(bottom.max.x - bottom.min.x, 20, 0.01) && top.max.x - top.min.x < 19)
+    }
+
+    @Test func revolvedOutlinesTurnAroundZ() throws {
+        let ring = Outline([[8, 0], [10, 0], [10, 4], [8, 4]])
+        let full = render(Revolved(ring))
+        #expect(full.issues.isEmpty && near(volume(full), .pi * (100 - 64) * 4, 0.05))
+        let quarter = render(Revolved(ring, degrees: 90))
+        #expect(near(volume(quarter), volume(full) / 4, 0.05))
+        let b = try #require(quarter.bounds)
+        #expect(near(b.min.x, 0, 0.01) && near(b.min.y, 0, 0.01) && near(b.max.x, 10, 0.01))
+        #expect(render(Revolved(Outline([[-1, 0], [2, 0], [2, 3]]))).issues.count == 1)
+    }
+
+    @Test func outlinesSweepAlongPaths() throws {
+        let square = Outline([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+        let rail = render(Swept(square, along: .lines([[0, 0, 0], [30, 0, 0]])))
+        #expect(rail.issues.isEmpty && near(volume(rail), 4 * 30, 0.05))
+        let bent = render(Swept(square, along: .lines([[0, 0, 0], [30, 0, 0], [30, 20, 0]])))
+        #expect(bent.issues.isEmpty && bent.solids.count == 1 && abs(volume(bent) / (4 * 50) - 1) < 0.05)
+        let curve = render(Swept(Circle(⌀2), along: .smooth([[0, 0, 0], [10, 5, 0], [20, 0, 5]])))
+        #expect(curve.issues.isEmpty && volume(curve) > 0)
+        let spring = render(Swept(Circle(⌀1.5), along: .helix(radius: 8, pitch: 3, turns: 4)))
+        let wire = .pi * 0.75 * 0.75 * 4 * (pow(2 * .pi * 8, 2) + 9).squareRoot()
+        #expect(spring.issues.isEmpty && abs(volume(spring) / wire - 1) < 0.05)
+        let b = try #require(spring.bounds)
+        #expect(near(b.max.x, 8.75, 0.1) && b.max.z > 11.5)
+    }
+
+    @Test func textIsEngravedAndEmbossed() throws {
+        let letters = Text("AO", size: 10)
+        #expect(letters.islands.count == 2 && letters.islands.allSatisfy { $0.holes.count == 1 })
+        let engraved = render(Box(40, 20, 5).cut(on: .top, depth: 1) { letters })
+        #expect(engraved.issues.isEmpty && volume(engraved) < 4000 && volume(engraved) > 3900)
+        let raised = render(Extruded(letters, h: 1))
+        let b = try #require(raised.bounds)
+        #expect(raised.issues.isEmpty && near(b.min.z, 0) && near(b.max.z, 1) && near(b.min.x, -b.max.x, 0.01))
+        #expect(render(Extruded(Text("", size: 10), h: 1)).issues.count == 1)
+    }
+
+    @Test func filesAreImported() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shapes-import-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("block.step")
+        try Exporter.writeSTEP(shape: try #require(Box(10, 6, 4).shape), to: url)
+        let r = render(Imported(url: url).offset(z: 1))
+        #expect(r.issues.isEmpty && near(volume(r), 240, 0.01) && near(r.bounds?.max.z ?? 0, 5, 0.01))
+        #expect(render(Imported("missing.step")).issues.count == 1)
+        #expect(Imported("parts/a.step", relativeTo: "/x/y/Model.swift").url.path == "/x/y/parts/a.step")
+    }
+
+    @Test func partsAreMeasured() throws {
+        let built = Group {
+            Box(10).part("a")
+            Box(10).offset(x: 5).part("b")
+            Box(10).offset(x: 20).ghost("c")
+        }.build()
+        #expect(near(built.volume(of: "a") ?? 0, 1000))
+        #expect(built.size(of: "b").map { near($0.x, 10) } == true)
+        #expect(near(built.gap("a", "c") ?? -1, 10))
+        let clashes = built.clashes()
+        #expect(clashes.count == 1 && clashes[0].a == "a" && clashes[0].b == "b" && near(clashes[0].volume, 500, 0.01))
+        #expect(near(Box(10).gap(to: Box(10).offset(x: 12)) ?? -1, 2))
+        #expect(near(Box(10).overlap(with: Box(10).offset(z: 5)) ?? -1, 500, 0.01))
+    }
+
+    @Test func previewDrawsRevolvedAndShowsTheRestFromTheBuild() throws {
+        let json = Group {
+            Revolved(Outline([[8, 0], [10, 0], [10, 4], [8, 4]]), degrees: 270)
+            Swept(Outline([[-1, -1], [1, -1], [1, 1], [-1, 1]]), along: .lines([[0, 0, 0], [30, 0, 0]]))
+            Box(10).chamfered(1).drafted(2)
+        }.previewJSON()
+        #expect(json.contains("\"op\":\"revolve\"") && json.contains("\"op\":\"opaque\""))
+        let tree = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        #expect((tree["issues"] as? [String])?.count == 3)  // the sweep, the chamfer and the draft
     }
 }

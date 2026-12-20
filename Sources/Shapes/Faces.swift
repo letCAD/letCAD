@@ -86,14 +86,15 @@ extension Solid {
         return Modified(self, { input in
             guard let b = input.bounds else { return input }
             let frame = SideFrame(side, b, origin)
+            // into the solid: exactly the depth asked for, or a little past the far side so the cut is clean
             let reach: Double = switch depth {
             case .mm(let d): d
-            case .all: b.size[side.axis.index]
-            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index]
+            case .all: b.size[side.axis.index] + SideFrame.margin
+            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index] + SideFrame.margin
             }
             var tools = Rendered()
             for profile in drawn {
-                guard let local = profile.solid(depth: reach + SideFrame.margin) else {
+                guard let local = profile.solid(depth: reach) else {
                     tools.issues.append("\(profile) could not be made")
                     continue
                 }
@@ -112,12 +113,13 @@ extension Solid {
             var r = input
             guard let b = input.bounds else { return input }
             let frame = SideFrame(side, b, origin)
+            // into the solid: exactly the depth asked for, or a little past the far side so the cut is clean
             let reach: Double = switch depth {
             case .mm(let d): d
-            case .all: b.size[side.axis.index]
-            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index]
+            case .all: b.size[side.axis.index] + SideFrame.margin
+            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index] + SideFrame.margin
             }
-            let tools = drawn.compactMap { $0.sketchTool(depth: reach + SideFrame.margin) }.map { $0.placed(frame.rigid) }
+            let tools = drawn.compactMap { $0.sketchTool(depth: reach) }.map { $0.placed(frame.rigid) }
             guard !tools.isEmpty, let base = r.fused() else { return r }
             r.solids = [.subtract(base, Sketched.union(tools)!)]
             return r
@@ -304,4 +306,45 @@ extension Profile {
 
     // turned counterclockwise as you look at the side
     public func rotated(_ degrees: Double) -> PlacedProfile { PlacedProfile(profile: self, x: 0, y: 0, degrees: degrees) }
+}
+
+// MARK: - Draft
+
+extension Solid {
+    // Tilts the upright sides inward going up, by `degrees`, so a moulded or cast part comes out of its mould.
+    // The sides keep their size at the bottom of the solid, or at the height `from`.
+    //
+    //     Box(40, 30, 20).drafted(2)
+    public func drafted(_ degrees: Double, from neutral: Double? = nil) -> Modified {
+        let name = "Draft of \(degrees)°"
+        return Modified(self, { input in
+            var r = input
+            guard degrees != 0, let shape = r.fused(), let b = shape.tightBounds, let before = shape.volume else { return r }
+            let sides = shape.faces().filter { $0.isVertical() }
+            guard !sides.isEmpty else {
+                r.issues.append("\(name): there are no upright sides")
+                return r
+            }
+            let plane = (point: SIMD3(0, 0, neutral ?? b.min.z), normal: SIMD3<Double>(0, 0, 1))
+            // OpenCascade's sign depends on which way each face points, so both are tried and the one that takes
+            // away from above the neutral plane is kept
+            let angle = abs(degrees) * .pi / 180
+            let tries = [angle, -angle].compactMap { a -> (Shape, Double)? in
+                guard let done = shape.drafted(faces: sides, direction: SIMD3(0, 0, 1), angle: a, neutralPlane: plane),
+                      done.isValid, done.solidCount == shape.solidCount, let v = done.volume else { return nil }
+                return (done, v)
+            }
+            let inward = degrees > 0
+            guard let best = tries.min(by: { inward ? $0.1 < $1.1 : $0.1 > $1.1 }), inward ? best.1 < before : best.1 > before else {
+                r.issues.append("\(name) failed, the sides are left upright")
+                return r
+            }
+            r.solids = [best.0]
+            return r
+        }, preview: { input in
+            var r = input
+            r.issues.append("\(name) is shown upright in the instant preview")
+            return r
+        })
+    }
 }

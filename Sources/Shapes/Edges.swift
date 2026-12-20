@@ -7,6 +7,8 @@ import OCCTSwift
 //     .rounded(2, edges: .vertical)                 // the upright ones
 //     .rounded(1, edges: [.top, .bottom])           // either: an array is any of them
 //     .rounded(1, edges: .top.excluding(.front))    // the top ones, but not those at the front
+//     .rounded(0.5, edges: .new)                    // the ones the last cut made
+//     .chamfered(1, edges: .circles.and(.top))      // the rims of round holes in the top
 //
 // `.top`, `.front` and the other sides are the edges lying in that side of the solid's bounding box.
 public struct Edges: Sendable, ExpressibleByArrayLiteral {
@@ -14,6 +16,13 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     public struct Edge: Sendable {
         public let points: [SIMD3<Double>]
         public let min, max: SIMD3<Double>  // the solid's bounding box
+        public let kind: Kind
+        public let length: Double
+        public let isNew: Bool  // not on the solid as it was before the last boolean or cut
+    }
+
+    public enum Kind: Sendable {
+        case line, circle, curve
     }
 
     let test: @Sendable (Edge) -> Bool
@@ -63,6 +72,30 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     public static let left = on(.left)
     public static let right = on(.right)
 
+    // MARK: By what they are
+
+    public static let straight = Edges { $0.kind == .line }
+    // whole circles and arcs: the rims of holes and round corners
+    public static let circles = Edges { $0.kind == .circle }
+    public static let curved = Edges { $0.kind != .line }
+
+    public static func longer(than mm: Double) -> Edges { Edges { $0.length > mm } }
+    public static func shorter(than mm: Double) -> Edges { Edges { $0.length < mm } }
+
+    // whole length inside the region, in the solid's own coordinates; leave an axis out for no limit
+    public static func within(x: ClosedRange<Double> = -.infinity...(.infinity), y: ClosedRange<Double> = -.infinity...(.infinity),
+                              z: ClosedRange<Double> = -.infinity...(.infinity)) -> Edges {
+        Edges { edge in !edge.points.isEmpty && edge.points.allSatisfy { x.contains($0.x) && y.contains($0.y) && z.contains($0.z) } }
+    }
+
+    // MARK: By where they came from
+
+    // The edges the last boolean or `cut(on:)` made, and anything since: the rim of a hole just cut, the seam where
+    // a boss was added. They follow the cut wherever the sizes move it, which a position rule can't.
+    //
+    //     Box(40, 30, 10).subtracting { Cylinder(⌀8, h: 20) }.chamfered(0.8, edges: .new)
+    public static let new = Edges { $0.isNew }
+
     public func excluding(_ other: Edges) -> Edges {
         let test = self.test
         return Edges { edge in test(edge) && !other.test(edge) }
@@ -76,10 +109,42 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
 
     static let tolerance = 1e-4
 
-    // the edges of the shape this selector takes
-    func select(in shape: Shape) -> [OCCTSwift.Edge] {
+    // the edges of the shape this selector takes; `before` is the solid before the last boolean, for `.new`
+    func select(in shape: Shape, before: Shape? = nil) -> [OCCTSwift.Edge] {
         guard let b = shape.tightBounds else { return [] }
-        return shape.edges().filter { test(Edge(points: $0.points(count: 9), min: b.min, max: b.max)) }
+        let old = before.map { OldEdges($0) }
+        return shape.edges().filter { e in
+            let points = e.points(count: 9)
+            let kind: Kind = switch e.curveType {
+            case .line: .line
+            case .circle: .circle
+            default: .curve
+            }
+            let isNew = old.map { !$0.contains(points) } ?? false
+            return test(Edge(points: points, min: b.min, max: b.max, kind: kind, length: e.length, isNew: isNew))
+        }
+    }
+}
+
+// The edges of a solid before a boolean. An edge of the result is old when it lies along one of them:
+// a cut shortens edges, it doesn't make them new
+private struct OldEdges {
+    let edges: [(edge: OCCTSwift.Edge, min: SIMD3<Double>, max: SIMD3<Double>)]
+
+    init(_ shape: Shape) {
+        edges = shape.edges().compactMap { e in e.bounds.map { (e, $0.min, $0.max) } }
+    }
+
+    func contains(_ points: [SIMD3<Double>]) -> Bool {
+        guard points.count > 2 else { return false }
+        // a point a third of the way along, and two thirds: not the ends, which new edges share with old ones
+        let probes = [points[points.count / 3], points[2 * points.count / 3]]
+        let t = Edges.tolerance * 10
+        return edges.contains { old in
+            probes.allSatisfy { p in
+                (0..<3).allSatisfy { p[$0] > old.min[$0] - t && p[$0] < old.max[$0] + t } && (old.edge.distance(to: p) ?? .infinity) < t
+            }
+        }
     }
 }
 
@@ -92,7 +157,7 @@ extension Solid {
         Modified(self, { input in
             var r = input
             guard radius > 0, let shape = r.fused() else { return r }
-            let edges = selector.select(in: shape)
+            let edges = selector.select(in: shape, before: r.before)
             guard !edges.isEmpty else {
                 r.issues.append("Rounding \(radius) mm: no edge matches")
                 return r
@@ -114,6 +179,105 @@ extension Solid {
             } else {
                 r.issues.append("Rounding \(radius) mm: these edges are shown sharp in the instant preview")
             }
+            return r
+        })
+    }
+}
+
+extension Solid {
+    // Several radii in one go, for edges that meet: one rounding after the other often fails there.
+    // An edge takes the first radius whose rule it matches.
+    //
+    //     .rounded([(4, strapEdges), (6, .back), (1.5, .front)])
+    public func rounded(_ roundings: [(radius: Double, edges: Edges)]) -> Modified {
+        let name = "Rounding " + roundings.map { "\($0.radius)" }.joined(separator: ", ") + " mm"
+        return Modified(self, { input in
+            var r = input
+            guard let shape = r.fused() else { return r }
+            var taken = Set<Int>()
+            var list: [(edgeIndex: Int, radius: Double)] = []
+            for (radius, edges) in roundings {
+                let mine = edges.select(in: shape, before: r.before).filter { taken.insert($0.index).inserted }
+                if radius > 0, mine.isEmpty { r.issues.append("\(name): no edge matches for \(radius) mm") }
+                if radius > 0.05 { list += mine.map { (edgeIndex: $0.index, radius: radius) } }
+            }
+            guard !list.isEmpty else { return r }
+            for scale in [1, 0.75, 0.5] {
+                guard let done = shape.blendedEdges(list.map { (edgeIndex: $0.edgeIndex, radius: $0.radius * scale) }),
+                      done.isValid, done.solidCount == shape.solidCount else { continue }
+                if scale < 1 { r.issues.append("\(name) reduced to \(Int(scale * 100))%") }
+                r.solids = [done]
+                return r
+            }
+            r.issues.append("\(name) failed on \(list.count) edges, left sharp")
+            return r
+        }, preview: { input in
+            var r = input
+            if roundings.contains(where: { $0.radius > 0 }) { r.issues.append("\(name): these edges are shown sharp in the instant preview") }
+            return r
+        })
+    }
+}
+
+// MARK: - Chamfers and rounding that changes along the edge
+
+extension Solid {
+    // Bevels the chosen edges at 45°, `size` back from the edge on both faces. Like rounding, a size that is too
+    // big is tried at 75% and 50% first.
+    //
+    //     Box(40, 30, 10).chamfered(1, edges: .top)
+    public func chamfered(_ size: Double, edges selector: Edges = .all) -> Modified {
+        Modified(self, { input in
+            var r = input
+            guard size > 0, let shape = r.fused() else { return r }
+            let edges = selector.select(in: shape, before: r.before)
+            guard !edges.isEmpty else {
+                r.issues.append("Chamfering \(size) mm: no edge matches")
+                return r
+            }
+            for scale in [1, 0.75, 0.5] {
+                guard let builder = ChamferBuilder(shape: shape) else { break }
+                guard edges.allSatisfy({ builder.addEdge($0, distance: size * scale) }),
+                      let done = builder.build(), done.isValid, done.solidCount == shape.solidCount else { continue }
+                if scale < 1 { r.issues.append("Chamfering \(size) mm reduced to \(size * scale) mm") }
+                r.solids = [done]
+                return r
+            }
+            r.issues.append("Chamfering \(size) mm failed on \(edges.count) edges, left sharp")
+            return r
+        }, preview: { input in
+            var r = input
+            if size > 0 { r.issues.append("Chamfering \(size) mm: these edges are shown sharp in the instant preview") }
+            return r
+        })
+    }
+
+    // Rounding that grows or shrinks along each edge, from `start` at one end to `end` at the other
+    //
+    //     .rounded(from: 1, to: 4, edges: .vertical.and(.back))
+    public func rounded(from start: Double, to end: Double, edges selector: Edges) -> Modified {
+        let name = "Rounding \(start) to \(end) mm"
+        return Modified(self, { input in
+            var r = input
+            guard start > 0, end > 0, let shape = r.fused() else { return r }
+            let edges = selector.select(in: shape, before: r.before)
+            guard !edges.isEmpty else {
+                r.issues.append("\(name): no edge matches")
+                return r
+            }
+            for scale in [1, 0.75, 0.5] {
+                if let done = shape.filleted(edges: edges, startRadius: start * scale, endRadius: end * scale), done.isValid,
+                   done.solidCount == shape.solidCount {
+                    if scale < 1 { r.issues.append("\(name) reduced to \(Int(scale * 100))%") }
+                    r.solids = [done]
+                    return r
+                }
+            }
+            r.issues.append("\(name) failed on \(edges.count) edges, left sharp")
+            return r
+        }, preview: { input in
+            var r = input
+            r.issues.append("\(name): these edges are shown sharp in the instant preview")
             return r
         })
     }
