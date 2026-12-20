@@ -94,6 +94,7 @@ extension Solid {
             }
             var tools = Rendered()
             for profile in drawn {
+                tools.issues += (profile as? Outline)?.issues ?? []
                 guard let local = profile.solid(depth: reach) else {
                     tools.issues.append("\(profile) could not be made")
                     continue
