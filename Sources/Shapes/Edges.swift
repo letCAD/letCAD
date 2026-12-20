@@ -152,7 +152,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
             let taken = choose(edges), i = side.axis.index
             let along = zip(edges, taken).filter { $0.1 }.flatMap { pair in pair.0.points.map { $0[i] } }
             guard let end = side.sign > 0 ? along.max() : along.min() else { return taken }
-            return zip(edges, taken).map { edge, take in take && edge.points.allSatisfy { abs($0[i] - end) < tolerance } }
+            return zip(edges, taken).map { edge, take in take && edge.points.allSatisfy { abs($0[i] - end) < Edges.tolerance } }
         })
     }
 
