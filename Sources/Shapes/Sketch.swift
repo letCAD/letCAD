@@ -107,11 +107,15 @@ indirect enum SketchNode {
     case cone(bottom: Double, top: Double, height: Double)  // radii
     case sphere(radius: Double)
     case slot(length: Double, width: Double, height: Double)  // a stadium, `length` along X, made upright like a box
+    case extruded([SIMD2<Double>], height: Double)  // a closed outline of straight lines
+    case loft([(z: Double, points: [SIMD2<Double>])])  // the same number of points at each height, straight in between
+    case cable([SIMD3<Double>], radius: Double)
     case placed(Rigid, SketchNode)
     case union([SketchNode])
     case subtract(SketchNode, SketchNode)
     case intersect(SketchNode, SketchNode)
     case shell(wall: Double, open: [Side], SketchNode)
+    case once(String, SketchNode)  // used in several places: the viewer draws it with one function
     case opaque(Extent)  // a raw shape: the viewer shows its mesh instead
 
     // the rounded edges of a box or a cylinder
@@ -128,7 +132,7 @@ indirect enum SketchNode {
     var isOpaque: Bool {
         switch self {
         case .opaque: true
-        case .placed(_, let n), .shell(_, _, let n): n.isOpaque
+        case .placed(_, let n), .shell(_, _, let n), .once(_, let n): n.isOpaque
         case .union(let ns): ns.contains { $0.isOpaque }
         case .subtract(let a, let b), .intersect(let a, let b): a.isOpaque || b.isOpaque
         default: false
@@ -152,8 +156,27 @@ indirect enum SketchNode {
             let left = Rigid.translation(SIMD3(-straight, 0, 0)), right = Rigid.translation(SIMD3(straight, 0, 0))
             return SketchNode.cylinder(radius: r, height: h, .none).bounds(m.after(left))?
                 .union(SketchNode.cylinder(radius: r, height: h, .none).bounds(m.after(right))!)
+        case .extruded(let points, let h):
+            return Extent(around: points.flatMap { [SIMD3($0.x, $0.y, 0), SIMD3($0.x, $0.y, h)] }, m)
+        case .loft(let sections):
+            return Extent(around: sections.flatMap { s in s.points.map { SIMD3($0.x, $0.y, s.z) } }, m)
+        case .cable(let points, let r):
+            // round at the corners, flat at both ends
+            let path = points.map(m.apply), last = path.count - 1
+            return path.indices.compactMap { i -> Extent? in
+                var reach = SIMD3(repeating: r)
+                if i == 0 || i == last {
+                    let along = i == 0 ? path[1] - path[0] : path[last] - path[last - 1]
+                    let n = along / length(along)
+                    reach = SIMD3(1 - n.x * n.x, 1 - n.y * n.y, 1 - n.z * n.z)
+                    reach = SIMD3(max(reach.x, 0).squareRoot(), max(reach.y, 0).squareRoot(), max(reach.z, 0).squareRoot()) * r
+                }
+                return Extent(min: path[i] - reach, max: path[i] + reach)
+            }.reduce(nil) { $0?.union($1) ?? $1 }
         case .placed(let p, let n):
             return n.bounds(m.after(p))
+        case .once(_, let n):
+            return n.bounds(m)
         case .union(let ns):
             return ns.compactMap { $0.bounds(m) }.reduce(nil) { $0?.union($1) ?? $1 }
         case .subtract(let a, _):
@@ -228,6 +251,14 @@ indirect enum SketchNode {
             return ["op": "sphere", "r": r]
         case .slot(let length, let width, let h):
             return ["op": "slot", "length": length, "width": width, "h": h]
+        case .extruded(let points, let h):
+            return ["op": "extrude", "points": points.flatMap { [$0.x, $0.y] }, "h": h]
+        case .loft(let sections):
+            return ["op": "loft", "z": sections.map(\.z), "points": sections.map { $0.points.flatMap { [$0.x, $0.y] } }]
+        case .cable(let points, let r):
+            return ["op": "cable", "points": points.flatMap { [$0.x, $0.y, $0.z] }, "r": r]
+        case .once(let id, let n):
+            return ["op": "once", "id": id, "child": n.json]
         case .placed(let m, let n):
             return ["op": "place", "m": m.rows, "child": n.json]
         case .union(let ns):
@@ -303,6 +334,15 @@ extension Extent {
             hi = pointwiseMax(hi, p)
         }
         self.init(min: lo, max: hi)
+    }
+
+    // the box around points, after m
+    init?(around points: [SIMD3<Double>], _ m: Rigid) {
+        guard let first = points.first.map(m.apply) else { return nil }
+        self = points.dropFirst().reduce(Extent(min: first, max: first)) { e, p in
+            let q = m.apply(p)
+            return Extent(min: pointwiseMin(e.min, q), max: pointwiseMax(e.max, q))
+        }
     }
 
     var json: [Double] { [min.x, min.y, min.z, max.x, max.y, max.z] }

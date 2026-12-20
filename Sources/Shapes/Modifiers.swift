@@ -88,6 +88,61 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
     return result
 }
 
+extension Solid {
+    // Removes the lines that joining leaves on faces that continue each other. Do it before rounding: a rounding
+    // that crosses such a line often fails
+    public func withoutSeams() -> Modified {
+        Modified(self, { input in
+            var r = input
+            guard let shape = r.fused() else { return r }
+            if let done = shape.unified() { r.solids = [done] } else { r.issues.append("Removing the seams failed, they are still there") }
+            return r
+        }, preview: { $0 })
+    }
+}
+
+// MARK: - Sharing
+
+// A solid several parts are made from, made only once however often it is used:
+//
+//     let shell = housing.shell().once()
+//     shell.subtracting { holes }.part("housing")
+//     plug.intersecting { shell }.part("plug")
+public struct Once: Solid, Primitive {
+    public typealias Body = Never
+    private final class Store {
+        var rendered: Rendered?, sketched: Sketched?
+    }
+    let content: any Solid
+    private let store = Store()
+
+    init(_ content: any Solid) { self.content = content }
+
+    // what went wrong is told once too, by the first to use it
+    func render() -> Rendered {
+        if let done = store.rendered { return done }
+        var made = Shapes.render(content)
+        _ = made.fused()
+        store.rendered = made
+        store.rendered?.issues = []
+        return made
+    }
+
+    func sketch() -> Sketched {
+        if let done = store.sketched { return done }
+        var made = Shapes.sketched(content)
+        let id = "\(UInt(bitPattern: ObjectIdentifier(store)))"
+        made.solids = made.fused().map { [.once(id, $0)] } ?? []
+        store.sketched = made
+        store.sketched?.issues = []
+        return made
+    }
+}
+
+extension Solid {
+    public func once() -> Once { Once(self) }
+}
+
 // MARK: - Roles
 
 extension Solid {

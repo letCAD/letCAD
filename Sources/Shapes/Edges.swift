@@ -118,3 +118,38 @@ extension Solid {
         })
     }
 }
+
+extension Solid {
+    // Several radii in one go, for edges that meet: one rounding after the other often fails there.
+    // An edge takes the first radius whose rule it matches.
+    //
+    //     .rounded([(4, strapEdges), (6, .back), (1.5, .front)])
+    public func rounded(_ roundings: [(radius: Double, edges: Edges)]) -> Modified {
+        let name = "Rounding " + roundings.map { "\($0.radius)" }.joined(separator: ", ") + " mm"
+        return Modified(self, { input in
+            var r = input
+            guard let shape = r.fused() else { return r }
+            var taken = Set<Int>()
+            var list: [(edgeIndex: Int, radius: Double)] = []
+            for (radius, edges) in roundings {
+                let mine = edges.select(in: shape).filter { taken.insert($0.index).inserted }
+                if radius > 0, mine.isEmpty { r.issues.append("\(name): no edge matches for \(radius) mm") }
+                if radius > 0.05 { list += mine.map { (edgeIndex: $0.index, radius: radius) } }
+            }
+            guard !list.isEmpty else { return r }
+            for scale in [1, 0.75, 0.5] {
+                guard let done = shape.blendedEdges(list.map { (edgeIndex: $0.edgeIndex, radius: $0.radius * scale) }),
+                      done.isValid, done.solidCount == shape.solidCount else { continue }
+                if scale < 1 { r.issues.append("\(name) reduced to \(Int(scale * 100))%") }
+                r.solids = [done]
+                return r
+            }
+            r.issues.append("\(name) failed on \(list.count) edges, left sharp")
+            return r
+        }, preview: { input in
+            var r = input
+            if roundings.contains(where: { $0.radius > 0 }) { r.issues.append("\(name): these edges are shown sharp in the instant preview") }
+            return r
+        })
+    }
+}
