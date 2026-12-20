@@ -6,6 +6,7 @@ import OCCTSwift
 // A flat outline of your own, drawn from point to point and closed with a straight line:
 //
 //     Outline(from: [0, 0], .line(to: [10, 0]), .arc(through: [12, 3], to: [10, 6]), .line(to: [0, 6]))
+//     Outline(from: [0, -5], .corner([8, -5], r: 2), .corner([8, 5], r: 2), .line(to: [0, 5]))  // two round corners
 //
 // Cut it through a side like any profile, stand it up with `Extruded`, or join several with `Loft`.
 public struct Outline: Profile, ProfilePrimitive {
@@ -13,15 +14,16 @@ public struct Outline: Profile, ProfilePrimitive {
         case line(to: SIMD2<Double>)
         case arc(through: SIMD2<Double>, to: SIMD2<Double>)
         case curve(SIMD2<Double>, SIMD2<Double>, to: SIMD2<Double>)  // leaves towards the first point, arrives from the second
+        case corner(SIMD2<Double>, r: Double)  // straight to the point and round it, when the next side is straight too
 
         var end: SIMD2<Double> {
             switch self {
-            case .line(let p), .arc(_, let p), .curve(_, _, let p): p
+            case .line(let p), .arc(_, let p), .curve(_, _, let p), .corner(let p, _): p
             }
         }
         var kind: Int {
             switch self {
-            case .line: 0
+            case .line, .corner: 0
             case .arc: 1
             case .curve: 2
             }
@@ -36,10 +38,65 @@ public struct Outline: Profile, ProfilePrimitive {
     // straight lines through the points
     public init(_ points: [SIMD2<Double>]) { self.init(points.first ?? .zero, points.dropFirst().map { .line(to: $0) }) }
 
+    // straight sides round the points, each corner rounded by its own radius, 0 to leave it sharp:
+    // `Outline(corners: [([0, 0], 2), ([10, 0], 2), ([10, 6], 0), ([0, 6], 0)])`
+    public init(corners: [(SIMD2<Double>, r: Double)]) {
+        guard corners.count > 2 else {
+            self.init(corners.map(\.0))
+            return
+        }
+        // drawn from the middle of the first side, then from where the last corner ends, so no side is in two pieces
+        let middle = (corners[0].0 + corners[1].0) / 2
+        let round = Outline(middle, (corners.dropFirst() + corners.prefix(1)).map { .corner($0.0, r: $0.r) })
+        let last = round.segments.dropLast()
+        self.init(last.last?.end ?? middle, Array(last))
+    }
+
     init(_ start: SIMD2<Double>, _ segments: [Segment]) {
         self.start = start
         let d = (segments.last?.end ?? start) - start
-        self.segments = (d * d).sum() > 1e-18 ? segments + [.line(to: start)] : segments
+        self.segments = Outline.turned(start, (d * d).sum() > 1e-18 ? segments + [.line(to: start)] : segments)
+    }
+
+    // each corner as a straight side up to its rounding, and the arc. A radius too big for the sides is made to fit
+    private static func turned(_ start: SIMD2<Double>, _ segments: [Segment]) -> [Segment] {
+        guard segments.contains(where: { if case .corner = $0 { true } else { false } }) else { return segments }
+        var out: [Segment] = []
+        var at = start
+        for (i, segment) in segments.enumerated() {
+            guard case .corner(let p, let r) = segment else {
+                out.append(segment)
+                at = segment.end
+                continue
+            }
+            let next: SIMD2<Double>? = if i + 1 < segments.count {
+                switch segments[i + 1] {
+                case .line(let q), .corner(let q, _): q
+                default: nil
+                }
+            } else { nil }
+            let (back, on) = (at - p, (next ?? p) - p)
+            let (lb, ln) = ((back * back).sum().squareRoot(), (on * on).sum().squareRoot())
+            guard r > 0, lb > 1e-9, ln > 1e-9 else {
+                if lb > 1e-9 { out.append(.line(to: p)) }
+                at = p
+                continue
+            }
+            let (a, b) = (back / lb, on / ln)
+            let half = acos(max(-1, min(1, (a * b).sum()))) / 2
+            let d = min(r / tan(half), lb, ln)  // from the corner to where the rounding starts
+            let middle = a + b, lm = (middle * middle).sum().squareRoot()
+            guard d > 1e-9, lm > 1e-9 else {
+                out.append(.line(to: p))
+                at = p
+                continue
+            }
+            let radius = d * tan(half)
+            if lb - d > 1e-9 { out.append(.line(to: p + a * d)) }
+            out.append(.arc(through: p + middle / lm * (radius / sin(half) - radius), to: p + b * d))
+            at = p + b * d
+        }
+        return out
     }
 
     public var description: String { "Outline of \(segments.count) sides" }
@@ -54,7 +111,7 @@ public struct Outline: Profile, ProfilePrimitive {
         var at = start
         for segment in segments {
             let piece: Wire? = switch segment {
-            case .line(let p): Wire.line(from: on(at), to: on(p))
+            case .line(let p), .corner(let p, _): Wire.line(from: on(at), to: on(p))
             case .arc(let middle, let p): Wire.arc(start: on(at), midpoint: on(middle), end: on(p))
             case .curve(let a, let b, let p): Wire.cubicBSpline(poles: [at, a, b, p].map(on))
             }
@@ -82,7 +139,7 @@ public struct Outline: Profile, ProfilePrimitive {
         for segment in segments {
             list.append(at)
             switch segment {
-            case .line: break
+            case .line, .corner: break
             case .arc(let middle, let p):
                 list += Outline.arc(at, middle, p, steps: 24).dropFirst().dropLast()
             case .curve(let a, let b, let p):
@@ -171,7 +228,7 @@ public struct Loft: Solid, Primitive {
 
     func sketch() -> Sketched {
         if let problem { return Sketched(issues: [problem]) }
-        return Sketched(solids: [.loft(sections.map { (z: $0.z, points: $0.outline.points) })])
+        return Sketched(solids: [.loft(thinned(sections.map { (z: $0.z, points: $0.outline.points) }))])
     }
 }
 
@@ -183,4 +240,38 @@ func loft(_ wires: [Wire?], precision: Double) -> Shape? {
         builder.addWire(section)
     }
     return builder.build() ? builder.shape?.orientedForward() : nil
+}
+
+// The preview draws a loft straight between its outlines, and every point costs time on the graphics card. Outlines and
+// points that the straight sides between their neighbours pass within `tolerance` are left out.
+func thinned(_ sections: [(z: Double, points: [SIMD2<Double>])], tolerance: Double = 0.02) -> [(z: Double, points: [SIMD2<Double>])] {
+    guard sections.count > 1, let count = sections.first?.points.count, count > 3, sections.allSatisfy({ $0.points.count == count }) else { return sections }
+    // the numbers to keep: from each one as far as everything skipped is close enough
+    func kept(_ n: Int, _ close: (_ from: Int, _ skipped: Int, _ to: Int) -> Bool) -> [Int] {
+        var keep = [0]
+        while let from = keep.last, from < n - 1 {
+            var to = from + 1
+            while to + 1 < n, (from + 1...to).allSatisfy({ close(from, $0, to + 1) }) { to += 1 }
+            keep.append(to)
+        }
+        return keep
+    }
+    let heights = kept(sections.count) { from, skipped, to in
+        let (a, b, s) = (sections[from], sections[to], sections[skipped])
+        let t = (s.z - a.z) / max(b.z - a.z, 1e-9)
+        return (0..<count).allSatisfy { i in
+            let d = a.points[i] * (1 - t) + b.points[i] * t - s.points[i]
+            return (d * d).sum() < tolerance * tolerance
+        }
+    }
+    let left = heights.map { sections[$0] }
+    let corners = kept(count) { from, skipped, to in
+        left.allSatisfy { s in
+            let (a, e) = (s.points[from], s.points[to] - s.points[from])
+            let w = s.points[skipped] - a, l = (e * e).sum()
+            let d = w - e * (l > 1e-12 ? max(0, min(1, (w * e).sum() / l)) : 0)
+            return (d * d).sum() < tolerance * tolerance
+        }
+    }
+    return left.map { s in (z: s.z, points: corners.map { s.points[$0] }) }
 }

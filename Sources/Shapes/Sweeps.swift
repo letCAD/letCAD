@@ -77,10 +77,7 @@ public enum Path: Sendable {
             return Wire.interpolate(through: p, startTangent: p[1] - p[0], endTangent: p[last] - p[last - 1])
         case .helix(let r, let pitch, let turns):
             guard r > 0, pitch > 0, turns > 0 else { return nil }
-            let p = points
-            let end = Double(p.count - 1) / 24 * 2 * .pi
-            return Wire.interpolate(through: p, startTangent: SIMD3(0, 2 * .pi * r, pitch),
-                                    endTangent: SIMD3(-sin(end) * 2 * .pi * r, cos(end) * 2 * .pi * r, pitch))
+            return Wire.interpolate(through: points)  // given its end directions too, OpenCascade makes it 10% too long
         }
     }
 }

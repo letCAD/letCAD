@@ -28,6 +28,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     let test: @Sendable (Edge) -> Bool
     // what the instant preview knows the rule takes: all, vertical, top, bottom; nil for a rule it can't read
     let hint: Set<String>?
+    private(set) var mayBeNone = false
 
     public init(_ test: @escaping @Sendable (Edge) -> Bool) { (self.test, hint) = (test, nil) }
     init(hint: Set<String>, _ test: @escaping @Sendable (Edge) -> Bool) { (self.test, self.hint) = (test, hint) }
@@ -105,6 +106,13 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     public func and(_ other: Edges) -> Edges {
         let test = self.test
         return Edges { edge in test(edge) && other.test(edge) }
+    }
+
+    // the same rule, without a note when no edge matches: for edges that are only there at some sizes
+    public var ifAny: Edges {
+        var rule = self
+        rule.mayBeNone = true
+        return rule
     }
 
     static let tolerance = 1e-4
@@ -189,31 +197,44 @@ extension Solid {
     // An edge takes the first radius whose rule it matches.
     //
     //     .rounded([(4, strapEdges), (6, .back), (1.5, .front)])
-    public func rounded(_ roundings: [(radius: Double, edges: Edges)]) -> Modified {
-        let name = "Rounding " + roundings.map { "\($0.radius)" }.joined(separator: ", ") + " mm"
+    public func rounded(_ roundings: [(radius: Double, edges: Edges)]) -> Modified { rounded(firstOf: [roundings]) }
+
+    // The same with other choices to fall back on: the first that works at full size is used, and only the last one is
+    // made smaller. For edges where OpenCascade takes some radii and fails on others close by.
+    //
+    //     .rounded(firstOf: [[(3, sides), (2, tips)], [(3, sides), (1.7, tips)]])
+    public func rounded(firstOf choices: [[(radius: Double, edges: Edges)]]) -> Modified {
+        func name(_ roundings: [(radius: Double, edges: Edges)]) -> String {
+            "Rounding " + roundings.map { "\(($0.radius * 1000).rounded() / 1000)" }.joined(separator: ", ") + " mm"
+        }
         return Modified(self, { input in
             var r = input
             guard let shape = r.fused() else { return r }
-            var taken = Set<Int>()
-            var list: [(edgeIndex: Int, radius: Double)] = []
-            for (radius, edges) in roundings {
-                let mine = edges.select(in: shape, before: r.before).filter { taken.insert($0.index).inserted }
-                if radius > 0, mine.isEmpty { r.issues.append("\(name): no edge matches for \(radius) mm") }
-                if radius > 0.05 { list += mine.map { (edgeIndex: $0.index, radius: radius) } }
+            for (i, roundings) in choices.enumerated() {
+                let last = i == choices.count - 1
+                var taken = Set<Int>()
+                var list: [(edgeIndex: Int, radius: Double)] = []
+                for (radius, edges) in roundings {
+                    let mine = edges.select(in: shape, before: r.before).filter { taken.insert($0.index).inserted }
+                    if i == 0, radius > 0, mine.isEmpty, !edges.mayBeNone { r.issues.append("\(name(roundings)): no edge matches for \(radius) mm") }
+                    if radius > 0.05 { list += mine.map { (edgeIndex: $0.index, radius: radius) } }
+                }
+                guard !list.isEmpty else { return r }
+                for scale in last ? [1, 0.75, 0.5] : [1] {
+                    guard let done = shape.blendedEdges(list.map { (edgeIndex: $0.edgeIndex, radius: $0.radius * scale) }),
+                          done.isValid, done.solidCount == shape.solidCount else { continue }
+                    if scale < 1 { r.issues.append("\(name(roundings)) reduced to \(Int(scale * 100))%") }
+                    r.solids = [done]
+                    return r
+                }
+                if last { r.issues.append("\(name(roundings)) failed on \(list.count) edges, left sharp") }
             }
-            guard !list.isEmpty else { return r }
-            for scale in [1, 0.75, 0.5] {
-                guard let done = shape.blendedEdges(list.map { (edgeIndex: $0.edgeIndex, radius: $0.radius * scale) }),
-                      done.isValid, done.solidCount == shape.solidCount else { continue }
-                if scale < 1 { r.issues.append("\(name) reduced to \(Int(scale * 100))%") }
-                r.solids = [done]
-                return r
-            }
-            r.issues.append("\(name) failed on \(list.count) edges, left sharp")
             return r
         }, preview: { input in
             var r = input
-            if roundings.contains(where: { $0.radius > 0 }) { r.issues.append("\(name): these edges are shown sharp in the instant preview") }
+            if let first = choices.first, first.contains(where: { $0.radius > 0 }) {
+                r.issues.append("\(name(first)): these edges are shown sharp in the instant preview")
+            }
             return r
         })
     }

@@ -136,6 +136,7 @@ public struct Text: Profile, ProfilePrimitive {
                 case .line(let p): .line(to: p - centre)
                 case .arc(let m, let p): .arc(through: m - centre, to: p - centre)
                 case .curve(let a, let b, let p): .curve(a - centre, b - centre, to: p - centre)
+                case .corner(let p, let r): .corner(p - centre, r: r)
                 }
             })
         }

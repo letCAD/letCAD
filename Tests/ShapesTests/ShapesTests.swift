@@ -142,6 +142,31 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(curved.max.x, 13) && near(curved.max.y, 6) && near(curved.min.x, 0))
     }
 
+    @Test func outlineCornersAreRounded() throws {
+        let round = { (r: Double) in Outline(from: [0, -5], .corner([8, -5], r: r), .corner([8, 5], r: r), .corner([-8, 5], r: r), .corner([-8, -5], r: r), .line(to: [0, -5])) }
+        let made = render(Extruded(round(2), h: 3))
+        #expect(made.issues.isEmpty && near(volume(made), 3 * (160 - (4 - .pi) * 4), 0.01))
+        #expect(near(volume(render(Extruded(round(0), h: 3))), 480, 0.01))
+        // too big for the short sides: made to fit
+        let most = render(Extruded(Outline(from: [0, 0], .line(to: [10, 0]), .corner([10, 4], r: 50), .line(to: [0, 4])), h: 1))
+        #expect(most.issues.isEmpty && near(volume(most), 40 - (4 - .pi) * 4, 0.01))
+        // all of them at once, without a side in two pieces
+        let all = Outline(corners: [([-8, -5], r: 2), ([8, -5], r: 2), ([8, 5], r: 2), ([-8, 5], r: 0)])
+        #expect(all.segments.count == 7 && near(volume(render(Extruded(all, h: 1))), 160 - (4 - .pi) * 3, 0.01))
+        // the corner between a side and an arc stays sharp
+        #expect(Outline(from: [0, 0], .corner([10, 0], r: 2), .arc(through: [12, 3], to: [10, 6])).segments.count == 3)
+    }
+
+    @Test func thePreviewThinsALoft() throws {
+        // a cone in eleven steps needs two; a curved side needs more
+        let ring = { (r: Double) in Outline(from: [r, 0], .arc(through: [0, r], to: [-r, 0]), .arc(through: [0, -r], to: [r, 0])).points }
+        #expect(thinned((0...10).map { (z: Double($0), points: ring(20 - Double($0))) }).count == 2)
+        let dome = (0...40).map { (z: Double($0) / 4, points: ring((400 - Double($0 * $0) / 16).squareRoot())) }
+        let less = thinned(dome)
+        #expect((3..<20).contains(less.count) && less[0].z == 0 && less.last?.z == 10)
+        #expect(Set(less.map(\.points.count)).count == 1)
+    }
+
     @Test func outlinesCutThroughASide() throws {
         // the same cut as the ready-made profile
         let drawn = render(Box(20).cut(on: .top, depth: 5) { Outline([[-5, -5], [5, -5], [5, 5], [-5, 5]]) })
@@ -191,6 +216,15 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(r.issues.isEmpty && size < 24000 && size > 22000)
         let none = Edges { _ in false }
         #expect(render(box.rounded([(4, .vertical), (2, none)])).issues.count == 1)
+        #expect(render(box.rounded([(4, .vertical), (2, none.ifAny)])).issues.isEmpty)
+    }
+
+    @Test func anotherRoundingIsTriedWhenOneFails() throws {
+        let box = Box(40, 30, 20)
+        let r = render(box.rounded(firstOf: [[(16, .vertical)], [(4, .vertical)]]))  // 16 is more than half the width
+        #expect(r.issues.isEmpty && near(volume(r), volume(render(box.rounded(4, edges: .vertical))), 0.01))
+        let last = render(box.rounded(firstOf: [[(40, .vertical)], [(16, .vertical)]]))  // only the last is made smaller
+        #expect(last.issues.count == 1 && near(volume(last), volume(render(box.rounded(12, edges: .vertical))), 0.01))
     }
 
     @Test func seamsBetweenFlushBlocksGo() throws {
@@ -357,6 +391,31 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(r.issues.isEmpty && near(volume(r), 240, 0.01) && near(r.bounds?.max.z ?? 0, 5, 0.01))
         #expect(render(Imported("missing.step")).issues.count == 1)
         #expect(Imported("parts/a.step", relativeTo: "/x/y/Model.swift").url.path == "/x/y/parts/a.step")
+    }
+
+    @Test func anImportedFileComesApart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shapes-import-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("two.step")
+        let two = try #require(Shape.compound([Box(10, 6, 4).shape, Box(2).offset(x: 20).shape].compactMap { $0 }))
+        try Exporter.writeSTEP(shape: two, to: url)
+        let pieces = Imported(url: url).pieces
+        #expect(pieces.count == 2 && pieces.contains { near($0.min.x, 19, 0.01) && near($0.max.z, 2, 0.01) })
+        let both = render(Pieces(pieces).offset(z: 1).ghost("both"))
+        #expect(both.parts.count == 1 && both.issues.isEmpty && near(both.parts[0].shape.volume ?? 0, 248, 0.01))
+        #expect(Imported("missing.step").pieces.isEmpty)
+
+        // the second time it comes from the copy on disk, until the file changes
+        var reads = 0
+        let read = { reads += 1; return try? Shape.loadSTEP(fromPath: url.path) }
+        let kept = folder.appendingPathComponent("kept")
+        let first = Imported.onDisk(url, Date(timeIntervalSince1970: 1), in: kept, over: 0, read)
+        let again = Imported.onDisk(url, Date(timeIntervalSince1970: 1), in: kept, over: 0, read)
+        #expect(reads == 1 && near(first?.volume ?? 0, again?.volume ?? -1, 0.01))
+        _ = Imported.onDisk(url, Date(timeIntervalSince1970: 2), in: kept, over: 0, read)
+        #expect(reads == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path).count == 1)
     }
 
     @Test func partsAreMeasured() throws {
