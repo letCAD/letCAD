@@ -78,3 +78,16 @@ func made(_ what: String, _ shape: Shape?) -> Rendered {
     guard let shape else { return Rendered(issues: ["\(what) could not be made"]) }
     return Rendered(solids: [shape])
 }
+
+// Nothing, with a warning: for a size a parts library doesn't have, so the rest of the model still shows and says why.
+//
+//     Unavailable("Bearing 6305 is not in the table")
+public struct Unavailable: Solid, Primitive {
+    public typealias Body = Never
+    public var message: String
+
+    public init(_ message: String) { self.message = message }
+
+    func render() -> Rendered { Rendered(issues: [message]) }
+    func sketch() -> Sketched { Sketched(issues: [message]) }
+}
