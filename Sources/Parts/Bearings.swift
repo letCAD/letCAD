@@ -52,15 +52,19 @@ public struct Bearing: Solid {
     }
 
     public var body: some Solid {
-        let s = shield
         Cylinder(d: outer, h: width)
             .subtracting {
                 Cylinder(d: bore, h: width + 2).offset(z: -1)
-                for z in [-1, width - s.recess] {
-                    Cylinder(d: s.outer, h: s.recess + 1).offset(z: z)
-                        .subtracting { Cylinder(d: s.inner, h: s.recess + 3).offset(z: z - 1) }
-                }
+                shieldRecess.offset(z: -1)  // in the bottom face
+                shieldRecess.offset(z: width - shield.recess)  // in the top face
             }
+    }
+
+    // the ring between the races where a shield sits, reaching 1 mm past the face so the cut is clean
+    var shieldRecess: some Solid {
+        let s = shield
+        return Cylinder(d: s.outer, h: s.recess + 1)
+            .subtracting { Cylinder(d: s.inner, h: s.recess + 3).offset(z: -1) }
     }
 
     // the pocket to press it into, from the surface at z = 0 down, `fit` larger than the bearing across.

@@ -1,4 +1,3 @@
-import Foundation
 import Shapes
 
 // Screws stand on the Z axis with their shank going down from z = 0, so z = 0 is the surface they're
@@ -152,11 +151,13 @@ struct Shank: Solid {
     }
 }
 
-// a dome's half section for `Revolved`: a circular arc from the rim at z = 0 to the top on the axis
+// a dome's half section for `Revolved`: out along the rim, a circular arc that arrives level at the axis, so
+// the top is smooth, and back down the axis
 func dome(diameter: Double, height: Double) -> Outline {
-    let r = diameter / 2
-    let centre = (height * height - r * r) / (2 * height)  // on the axis, below the rim for a low dome
-    let radius = height - centre
-    let a = (atan2(-centre, r) + .pi / 2) / 2  // halfway from the rim to the top
-    return Outline(from: [0, 0], .line(to: [r, 0]), .arc(through: [radius * cos(a), centre + radius * sin(a)], to: [0, height]))
+    Outline {
+        let rim = Line(), cap = Arc(), axis = Line()
+        rim.start == .origin; rim.heading == 0; rim.length == diameter / 2
+        cap.endHeading == 180
+        axis.heading == -90; axis.length == height
+    }
 }

@@ -122,8 +122,11 @@ public enum Pattern {
         }
     }
 
-    // `count` points along X, `spacing` apart, centred on the origin
-    public static func row(_ count: Int, spacing: Double) -> [SIMD2<Double>] {
-        (0..<max(count, 0)).map { SIMD2((Double($0) - Double(count - 1) / 2) * spacing, 0) }
+    // `count` points in a line along X, or `along: .y`, `spacing` apart, centred on the origin
+    public static func row(_ count: Int, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
+        (0..<max(count, 0)).map {
+            let d = (Double($0) - Double(count - 1) / 2) * spacing
+            return axis == .y ? SIMD2(0, d) : SIMD2(d, 0)
+        }
     }
 }
