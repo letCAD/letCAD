@@ -10,6 +10,26 @@ private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
 private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -1 }
 
 @Suite(.serialized) struct ShapesTests {
+    @Test func fitsFindOverlapsTouchesAndSmallGaps() throws {
+        let built = Group {
+            Box(10).part("a")  // -5 to 5
+            Box(10).offset(x: 9).part("b")  // 4 to 14: 1 mm into a
+            Box(10).offset(x: 19).part("c")  // 14 to 24: on b
+            Box(10).offset(x: 29.1).part("d")  // 0.1 mm from c
+            Box(10).offset(x: 40).part("e")  // 0.9 mm from d, further than asked
+        }.build()
+        let fits = built.fits(within: 0.2)
+        #expect(fits.count == 3)
+        let ab = try #require(fits.first { $0.a == "a" && $0.b == "b" })
+        #expect(ab.kind == .overlap && near(ab.volume, 100, 0.01) && ab.common != nil)
+        #expect(fits.first { $0.a == "b" && $0.b == "c" }?.kind == .touch)
+        let cd = try #require(fits.first { $0.a == "c" && $0.b == "d" })
+        #expect(cd.kind == .gap && near(cd.distance, 0.1))
+        // a part wholly inside another is all overlap, though their surfaces are apart
+        let nested = Group { Box(20).part("case"); Box(4).offset(z: 8).part("board") }.build().fits(within: 0.2)
+        #expect(nested.count == 1 && nested[0].kind == .overlap && near(nested[0].volume, 64, 0.01))
+    }
+
     @Test func buildingBlocksStandCentredOnTheGround() throws {
         let box = try #require(extent(Box(60, 40, 25)))
         #expect(box.min == SIMD3(-30, -20, 0) && box.max == SIMD3(30, 20, 25))
