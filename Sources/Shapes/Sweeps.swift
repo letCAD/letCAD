@@ -17,6 +17,7 @@ public struct Revolved: Solid, Primitive {
 
     private var problem: String? {
         guard degrees > 0 else { return "Revolving by \(degrees)° makes nothing" }
+        guard outline.solved else { return outline.issues.joined(separator: "; ") }
         guard outline.points.allSatisfy({ $0.x >= -1e-9 }) else { return "A revolved outline must stay on one side of the axis, x ≥ 0" }
         return nil
     }
@@ -27,12 +28,14 @@ public struct Revolved: Solid, Primitive {
         let turned = degrees >= 360
             ? face?.revolved(axisOrigin: .zero, axisDirection: SIMD3(0, 0, 1))
             : face?.revolved(axisOrigin: .zero, axisDirection: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
-        return made("\(outline) turned \(degrees)°", turned?.orientedForward())
+        var r = made("\(outline) turned \(degrees)°", turned?.orientedForward())
+        r.issues = outline.issues + r.issues
+        return r
     }
 
     func sketch() -> Sketched {
         if let problem { return Sketched(issues: [problem]) }
-        return Sketched(solids: [.revolved(outline.points, degrees: min(degrees, 360))])
+        return Sketched(solids: [.revolved(outline.points, degrees: min(degrees, 360))], issues: outline.issues)
     }
 }
 

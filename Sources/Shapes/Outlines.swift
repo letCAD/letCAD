@@ -32,6 +32,8 @@ public struct Outline: Profile, ProfilePrimitive {
 
     let start: SIMD2<Double>
     let segments: [Segment]  // closed: the last one ends at the start
+    var notes: [String] = []  // from solving `Outline { rules }`: what is decided twice or not at all
+    var solved = true  // false when its rules can't all hold, and it has no segments
 
     public init(from start: SIMD2<Double>, _ segments: Segment...) { self.init(start, segments) }
 
@@ -99,12 +101,15 @@ public struct Outline: Profile, ProfilePrimitive {
         return out
     }
 
-    public var description: String { "Outline of \(segments.count) sides" }
+    public var description: String { solved ? "Outline of \(segments.count) sides" : "Outline whose rules can't all hold" }
+
+    // the notes a solid made from it adds: why it couldn't be solved, or what its rules leave free
+    var issues: [String] { notes.map { "Outline: \($0)" } }
 
     func wire(at z: Double) -> Wire? { wire(origin: SIMD3(0, 0, z), u: SIMD3(1, 0, 0), v: SIMD3(0, 1, 0)) }
 
-    // drawn in any plane: x along u, y along v, from the origin
-    func wire(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>) -> Wire? {
+    // drawn in any plane: x along u, y along v, from the origin. Public, for OCCTSwift code that lofts or sweeps it itself
+    public func wire(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>) -> Wire? {
         let on = { (p: SIMD2<Double>) in origin + u * p.x + v * p.y }
         if segments.allSatisfy({ $0.kind == 0 }) { return Wire.polygon3D(([start] + segments.dropLast().map(\.end)).map(on)) }
         var pieces: [Wire] = []
@@ -197,13 +202,17 @@ public struct Extruded: Solid, Primitive {
     // profiles are made as cutting tools, from -depth to a little above 0
     private var depth: Double { height - SideFrame.margin }
 
+    private var notes: [String] { (profile as? Outline)?.issues ?? [] }
+
     func render() -> Rendered {
-        made("\(profile), \(height) high", height > 0 ? profile.solid(depth: depth)?.translated(by: SIMD3(0, 0, depth)) : nil)
+        var r = made("\(profile), \(height) high", height > 0 ? profile.solid(depth: depth)?.translated(by: SIMD3(0, 0, depth)) : nil)
+        r.issues = notes + r.issues
+        return r
     }
 
     func sketch() -> Sketched {
-        guard height > 0, let node = profile.sketchTool(depth: depth) else { return Sketched(issues: ["\(profile) could not be made"]) }
-        return Sketched(solids: [node.placed(.translation(SIMD3(0, 0, depth)))])
+        guard height > 0, let node = profile.sketchTool(depth: depth) else { return Sketched(issues: notes + ["\(profile) could not be made"]) }
+        return Sketched(solids: [node.placed(.translation(SIMD3(0, 0, depth)))], issues: notes)
     }
 }
 
@@ -217,18 +226,28 @@ public struct Loft: Solid, Primitive {
 
     private var problem: String? {
         guard sections.count > 1 else { return "A loft needs at least two outlines" }
+        if let unsolved = sections.first(where: { !$0.outline.solved }) { return unsolved.outline.issues.joined(separator: "; ") }
         let kinds = sections.map { $0.outline.segments.map(\.kind) }
         return kinds.allSatisfy { $0 == kinds[0] } ? nil : "A loft's outlines need the same segments in the same order"
     }
 
     func render() -> Rendered {
         if let problem { return Rendered(issues: [problem]) }
-        return made("Loft through \(sections.count) outlines", loft(sections.map { $0.outline.wire(at: $0.z) }, precision: 1e-4))
+        var r = made("Loft through \(sections.count) outlines", loft(sections.map { $0.outline.wire(at: $0.z) }, precision: 1e-4))
+        r.issues = notes + r.issues
+        return r
     }
 
     func sketch() -> Sketched {
         if let problem { return Sketched(issues: [problem]) }
-        return Sketched(solids: [.loft(thinned(sections.map { (z: $0.z, points: $0.outline.points) }))])
+        return Sketched(solids: [.loft(thinned(sections.map { (z: $0.z, points: $0.outline.points) }))], issues: notes)
+    }
+
+    // each outline's notes once: a loft through sections of one sketch says the same thing for all of them
+    private var notes: [String] {
+        var out: [String] = []
+        for issue in sections.flatMap(\.outline.issues) where !out.contains(issue) { out.append(issue) }
+        return out
     }
 }
 
