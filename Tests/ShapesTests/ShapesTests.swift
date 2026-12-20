@@ -13,7 +13,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     @Test func buildingBlocksStandCentredOnTheGround() throws {
         let box = try #require(extent(Box(60, 40, 25)))
         #expect(box.min == SIMD3(-30, -20, 0) && box.max == SIMD3(30, 20, 25))
-        let cylinder = try #require(extent(Cylinder(⌀10, h: 4)))
+        let cylinder = try #require(extent(Cylinder(d: 10, h: 4)))
         #expect(near(cylinder.min.x, -5) && near(cylinder.max.z, 4) && near(cylinder.min.z, 0))
         let sphere = try #require(extent(Sphere(r: 3)))
         #expect(near(sphere.min.z, -3) && near(sphere.max.z, 3))
@@ -21,8 +21,8 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
 
     @Test func stackPutsEachSolidOnTheOneBefore() throws {
         let battery = Stack(.up) {
-            Cylinder(⌀33.3, h: 59.4)
-            Cylinder(⌀8, h: 2.1)
+            Cylinder(d: 33.3, h: 59.4)
+            Cylinder(d: 8, h: 2.1)
         }
         let b = try #require(extent(battery))
         #expect(near(b.min.z, 0) && near(b.max.z, 61.5))
@@ -77,7 +77,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         let after = try #require(built["body"]?.volume)
         #expect(near(before - after, 10 * 4 * 2, 1))  // the front wall only, not the back
 
-        let missed = Box(10).cut(on: .front) { Circle(⌀2).at(x: 50) }.build()
+        let missed = Box(10).cut(on: .front) { Circle(d: 2).at(x: 50) }.build()
         #expect(missed.issues.contains { $0.contains("removed nothing") })
     }
 
@@ -158,12 +158,12 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     }
 
     @Test func cableFollowsItsPoints() throws {
-        let straight = render(Cable(through: [[0, 0, 0], [20, 0, 0]], ⌀2))
+        let straight = render(Cable(through: [[0, 0, 0], [20, 0, 0]], d: 2))
         #expect(near(volume(straight), 20 * .pi, 0.01))
-        let bent = render(Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15], [20, 12, 15]], ⌀1.7))
+        let bent = render(Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15], [20, 12, 15]], d: 1.7))
         let size = volume(bent)
         #expect(bent.issues.isEmpty && bent.solids.count == 1 && abs(size / (.pi * 0.85 * 0.85 * 47) - 1) < 0.1)
-        #expect(render(Cable(through: [[0, 0, 0]], ⌀2)).issues.count == 1)
+        #expect(render(Cable(through: [[0, 0, 0]], d: 2)).issues.count == 1)
     }
 
     // a screw and its hole drawn from the same height line up: nothing of the screw is in the nut
@@ -215,16 +215,16 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     // the preview places solids with its own sizes, so they must match OpenCascade's
     @Test func previewBoundsMatchTheExactOnes() throws {
         let solids: [any Solid] = [
-            Box(60, 40, 25), Cylinder(⌀10, h: 4), Cone(⌀8, ⌀2, h: 5), Sphere(r: 3),
-            Stack(.up) { Cylinder(⌀33.3, h: 59.4); Cylinder(⌀8, h: 2.1) },
-            Stack(.right, spacing: 5) { Box(10); Cylinder(⌀6, h: 3); Box(10) },
-            Box(20, 10, 2).rotated(30), Cylinder(⌀10, h: 20).rotated(90, around: .x).offset(y: 4),
+            Box(60, 40, 25), Cylinder(d: 10, h: 4), Cone(d1: 8, d2: 2, h: 5), Sphere(r: 3),
+            Stack(.up) { Cylinder(d: 33.3, h: 59.4); Cylinder(d: 8, h: 2.1) },
+            Stack(.right, spacing: 5) { Box(10); Cylinder(d: 6, h: 3); Box(10) },
+            Box(20, 10, 2).rotated(30), Cylinder(d: 10, h: 20).rotated(90, around: .x).offset(y: 4),
             Box(10).offset(x: 10).mirrored(.x),
             Box(60, 40, 25).rounded(3, edges: .vertical).hollow(wall: 2, open: .top),
             Extruded(tongue(6), h: 4).rotated(90, around: .x), Extruded(.regular(6, acrossFlats: 5.5), h: 4),
             Loft([(z: 0, outline: tongue(6)), (z: 5, outline: tongue(8))]),
-            Cable(through: [[0, 0, 0], [0, 0, 9]], ⌀2).offset(y: 3).once(),
-            Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15]], ⌀1.7).rotated(30),
+            Cable(through: [[0, 0, 0], [0, 0, 9]], d: 2).offset(y: 3).once(),
+            Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15]], d: 1.7).rotated(30),
         ]
         for solid in solids {
             let exact = try #require(render(solid).bounds)
@@ -257,8 +257,8 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
             }
         }
         #expect(round(Box(60, 40, 25).rounded(3, edges: .vertical)) == .init(vertical: 3, top: 0, bottom: 0))
-        #expect(round(Cylinder(⌀12, h: 2).rounded(1.4, edges: .top)) == .init(vertical: 0, top: 1.4, bottom: 0))
-        #expect(round(Cylinder(⌀12, h: 2).offset(z: 5).rotated(180, around: .x).rounded(1, edges: .top)) == .init(vertical: 0, top: 0, bottom: 1))
+        #expect(round(Cylinder(d: 12, h: 2).rounded(1.4, edges: .top)) == .init(vertical: 0, top: 1.4, bottom: 0))
+        #expect(round(Cylinder(d: 12, h: 2).offset(z: 5).rotated(180, around: .x).rounded(1, edges: .top)) == .init(vertical: 0, top: 0, bottom: 1))
         #expect(round(Box(10).rounded(2)) == .init(vertical: 2, top: 2, bottom: 2))
     }
 
@@ -267,12 +267,12 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     @Test func aCutOnASideIsAsDeepAsAsked() throws {
         let r = render(Box(20).cut(on: .top, depth: 5) { Rectangle(10, 10) })
         #expect(r.issues.isEmpty && near(volume(r), 8000 - 500, 0.01))
-        let through = render(Box(20).cut(on: .front, depth: .all) { Circle(⌀4) })
+        let through = render(Box(20).cut(on: .front, depth: .all) { Circle(d: 4) })
         #expect(near(volume(through), 8000 - .pi * 4 * 20, 0.05))
     }
 
     @Test func edgesArePickedByWhatTheyAre() throws {
-        let holed = Box(20, 20, 5).subtracting { Cylinder(⌀6, h: 10).offset(z: -1) }
+        let holed = Box(20, 20, 5).subtracting { Cylinder(d: 6, h: 10).offset(z: -1) }
         let made = render(holed)
         let shape = try #require(made.solids.first)
         func count(_ s: Edges) -> Int { s.select(in: shape, before: made.before).count }
@@ -286,8 +286,8 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     }
 
     @Test func theEdgesACutMadeCanBeChamfered() throws {
-        let plain = render(Box(20, 20, 5).subtracting { Cylinder(⌀6, h: 10).offset(z: -1) })
-        let r = render(Box(20, 20, 5).subtracting { Cylinder(⌀6, h: 10).offset(z: -1) }.chamfered(0.5, edges: .new.and(.circles)))
+        let plain = render(Box(20, 20, 5).subtracting { Cylinder(d: 6, h: 10).offset(z: -1) })
+        let r = render(Box(20, 20, 5).subtracting { Cylinder(d: 6, h: 10).offset(z: -1) }.chamfered(0.5, edges: .new.and(.circles)))
         #expect(r.issues.isEmpty && volume(r) < volume(plain) - 1)
         #expect(render(Box(10).chamfered(0.5, edges: .new)).issues.count == 1)  // no cut, so nothing is new
     }
@@ -328,9 +328,9 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(rail.issues.isEmpty && near(volume(rail), 4 * 30, 0.05))
         let bent = render(Swept(square, along: .lines([[0, 0, 0], [30, 0, 0], [30, 20, 0]])))
         #expect(bent.issues.isEmpty && bent.solids.count == 1 && abs(volume(bent) / (4 * 50) - 1) < 0.05)
-        let curve = render(Swept(Circle(⌀2), along: .smooth([[0, 0, 0], [10, 5, 0], [20, 0, 5]])))
+        let curve = render(Swept(Circle(d: 2), along: .smooth([[0, 0, 0], [10, 5, 0], [20, 0, 5]])))
         #expect(curve.issues.isEmpty && volume(curve) > 0)
-        let spring = render(Swept(Circle(⌀1.5), along: .helix(radius: 8, pitch: 3, turns: 4)))
+        let spring = render(Swept(Circle(d: 1.5), along: .helix(radius: 8, pitch: 3, turns: 4)))
         let wire = .pi * 0.75 * 0.75 * 4 * (pow(2 * .pi * 8, 2) + 9).squareRoot()
         #expect(spring.issues.isEmpty && abs(volume(spring) / wire - 1) < 0.05)
         let b = try #require(spring.bounds)

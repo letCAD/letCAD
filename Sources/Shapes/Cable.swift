@@ -1,12 +1,11 @@
 import OCCTSwift
 
-// A round wire through points, with soft corners: `Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15]], ⌀1.7)`
+// A round wire through points, with soft corners: `Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15]], d: 1.7)`
 public struct Cable: Solid, Primitive {
     public typealias Body = Never
     public var points: [SIMD3<Double>]
     public var diameter: Double
 
-    public init(through points: [SIMD3<Double>], _ diameter: Diameter) { (self.points, self.diameter) = (points, diameter.value) }
     public init(through points: [SIMD3<Double>], d diameter: Double) { (self.points, self.diameter) = (points, diameter) }
 
     private var makes: Bool { points.count > 1 && diameter > 0 && zip(points, points.dropFirst()).allSatisfy { length($1 - $0) > 1e-9 } }

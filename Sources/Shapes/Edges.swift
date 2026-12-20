@@ -93,7 +93,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     // The edges the last boolean or `cut(on:)` made, and anything since: the rim of a hole just cut, the seam where
     // a boss was added. They follow the cut wherever the sizes move it, which a position rule can't.
     //
-    //     Box(40, 30, 10).subtracting { Cylinder(⌀8, h: 20) }.chamfered(0.8, edges: .new)
+    //     Box(40, 30, 10).subtracting { Cylinder(d: 8, h: 20) }.chamfered(0.8, edges: .new)
     public static let new = Edges { $0.isNew }
 
     public func excluding(_ other: Edges) -> Edges {

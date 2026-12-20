@@ -1,15 +1,6 @@
 import OCCTSwift
 
-// A diameter, written the way a drawing labels it: `⌀33.3`. No space after the sign, Swift needs it
-// against the number. `d:` and `r:` say the same without the sign.
-public struct Diameter: Sendable, Equatable {
-    public var value: Double
-    public init(_ value: Double) { self.value = value }
-    public var radius: Double { value / 2 }
-}
-
-prefix operator ⌀
-public prefix func ⌀ (value: Double) -> Diameter { Diameter(value) }
+// Sizes are labelled: `d:` is a diameter and `r:` a radius, `Cylinder(d: 33.3, h: 59.4)`.
 
 // Every building block is centred on the Z axis and stands on z = 0, except the sphere, which is centred
 // on the origin. Sizes are along X, Y and Z: width, depth, height.
@@ -34,7 +25,6 @@ public struct Cylinder: Solid, Primitive {
     public typealias Body = Never
     public var diameter, height: Double
 
-    public init(_ diameter: Diameter, h height: Double) { (self.diameter, self.height) = (diameter.value, height) }
     public init(d diameter: Double, h height: Double) { (self.diameter, self.height) = (diameter, height) }
     public init(r radius: Double, h height: Double) { (diameter, self.height) = (radius * 2, height) }
 
@@ -50,7 +40,6 @@ public struct Cone: Solid, Primitive {
     public typealias Body = Never
     public var bottom, top, height: Double
 
-    public init(_ bottom: Diameter, _ top: Diameter, h height: Double) { (self.bottom, self.top, self.height) = (bottom.value, top.value, height) }
     public init(d1 bottom: Double, d2 top: Double, h height: Double) { (self.bottom, self.top, self.height) = (bottom, top, height) }
 
     func render() -> Rendered {
@@ -68,7 +57,6 @@ public struct Sphere: Solid, Primitive {
     public typealias Body = Never
     public var diameter: Double
 
-    public init(_ diameter: Diameter) { self.diameter = diameter.value }
     public init(d diameter: Double) { self.diameter = diameter }
     public init(r radius: Double) { diameter = radius * 2 }
 

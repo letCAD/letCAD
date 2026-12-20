@@ -45,8 +45,8 @@ public enum Side: Sendable, CaseIterable {
 // Places each solid against the one before, so heights and positions follow the sizes:
 //
 //     Stack(.up) {
-//         Cylinder(⌀33.3, h: 59.4)
-//         Cylinder(⌀8, h: 2.1)  // starts where the first ends
+//         Cylinder(d: 33.3, h: 59.4)
+//         Cylinder(d: 8, h: 2.1)  // starts where the first ends
 //     }
 //
 // Only the position along the direction changes: across it each solid stays where it was made, and the

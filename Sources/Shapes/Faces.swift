@@ -246,7 +246,6 @@ public struct Rectangle: Profile, ProfilePrimitive {
 
 public struct Circle: Profile, ProfilePrimitive {
     public var diameter: Double
-    public init(_ diameter: Diameter) { self.diameter = diameter.value }
     public init(d diameter: Double) { self.diameter = diameter }
     public init(r radius: Double) { diameter = radius * 2 }
     public var description: String { "Circle ⌀\(diameter)" }
