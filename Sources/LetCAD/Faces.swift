@@ -14,10 +14,11 @@ extension Solid {
         Modified(self, { input in
             var r = input
             guard let shape = r.fused(), let b = shape.tightBounds.map(Extent.init) else { return r }
+            let failed = "Hollowing with a \(wall) mm wall failed, the solid is shown full. Edges rounded or chamfered by no more than the wall can cause it: hollow first, then round"
             if sides.isEmpty {
                 // closed all round: the inside is the solid made smaller by the wall
-                guard let inside = shape.offset(by: -wall), let done = shape - inside else {
-                    r.issues.append("Hollowing with a \(wall) mm wall failed, the solid is shown full")
+                guard let inside = shape.inset(by: wall), let done = shape - inside, isHollowed(done, from: shape) else {
+                    r.issues.append(failed)
                     return r
                 }
                 r.solids = [done]
@@ -27,8 +28,8 @@ extension Solid {
                     r.issues.append("Hollowing: no flat face on the \(sides.map { "\($0)" }.joined(separator: ", ")) side to leave open")
                     return r
                 }
-                guard let done = shape.shelled(thickness: -wall, openFaces: faces), done.isValid else {
-                    r.issues.append("Hollowing with a \(wall) mm wall failed, the solid is shown full")
+                guard let done = shape.shelled(thickness: -wall, openFaces: faces), isHollowed(done, from: shape) else {
+                    r.issues.append(failed)
                     return r
                 }
                 r.solids = [done]
@@ -43,6 +44,34 @@ extension Solid {
             r.wall = wall
             return r
         }, slow: true)
+    }
+}
+
+// a sound solid with something taken out of it: OpenCascade can also answer with an empty shape, or a full one
+private func isHollowed(_ done: Shape, from full: Shape) -> Bool {
+    guard done.isValid, done.solidCount > 0, let volume = done.volume, let before = full.volume else { return false }
+    return volume > 0 && volume < before * (1 - 1e-6)
+}
+
+extension Shape {
+    // The solid with every face moved in by `wall`, nil when nothing is left inside. `offset(by:)` alone moves the faces
+    // without joining them again, so a box's inside comes out as large as the box
+    fileprivate func inset(by wall: Double) -> Shape? {
+        guard wall > 0, let volume else { return nil }
+        let outside = Shape.compound(subShapes(ofType: .shell))
+        for join in [Shape.OffsetJoinType.intersection, .arc] {
+            guard var inside = offset(by: -wall, joinType: join) else { continue }
+            if inside.solidCount == 0 {  // some come back as a closed surface only
+                guard let filled = Shape.solidFromShells(inside.subShapes(ofType: .shell)) else { continue }
+                inside = filled
+            }
+            // a wall thicker than the solid has room for turns the inside inside out: its surface is then nearer than the wall
+            guard inside.isValid, let left = inside.volume, left > 0, left < volume,
+                  let gap = outside.flatMap({ Shape.compound(inside.subShapes(ofType: .shell))?.minDistance(to: $0) }),
+                  gap > wall - 1e-3 else { continue }
+            return inside
+        }
+        return nil
     }
 }
 

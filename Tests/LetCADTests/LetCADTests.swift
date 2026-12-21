@@ -88,6 +88,65 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(volume, 60 * 40 * 25 - 56 * 36 * 23, 1))
     }
 
+    // closed all round: a cavity inside, the same wall everywhere
+    @Test func hollowWithNoOpenSideLeavesACavity() throws {
+        func check(_ solid: some Solid, inside: Double, _ name: String) throws {
+            let full = try #require(solid.volume), size = try #require(solid.size)
+            let built = solid.hollow(wall: 2).build()
+            #expect(built.issues.isEmpty, "\(name): \(built.issues)")
+            let shape = try #require(built["body"], "\(name) is empty")
+            #expect(shape.isValid && shape.solidCount == 1, "\(name)")
+            #expect(near(shape.volume ?? 0, full - inside, 0.5), "\(name): \(shape.volume ?? 0) instead of \(full - inside)")
+            #expect(near(length((built.size(of: "body") ?? .zero) - size), 0, 1e-3), "\(name) changed size")
+        }
+        try check(Box(40, 30, 20), inside: 36 * 26 * 16, "box")
+        try check(Cylinder(d: 30, h: 20), inside: .pi * 13 * 13 * 16, "cylinder")
+        try check(Sphere(d: 30), inside: 4 / 3 * .pi * 13 * 13 * 13, "sphere")
+        // the round corners keep their centres: 3 mm outside is 1 mm inside
+        try check(Box(40, 30, 20).rounded(3, edges: .vertical), inside: (36 * 26 - (4 - .pi)) * 16, "box with round corners")
+        try check(Cylinder(d: 30, h: 20).subtracting { Cylinder(d: 10, h: 20) }, inside: .pi * (13 * 13 - 7 * 7) * 16, "tube")
+        let corner = Extruded(Rectangle(40, 40).subtracting { Rectangle(30, 30).at(x: 10, y: 10) }, h: 20)
+        #expect(corner.hollow(wall: 2).build().issues.isEmpty)
+        #expect(Box(40, 30, 20).rounded(3).hollow(wall: 2).build().issues.isEmpty)
+    }
+
+    // no room for the wall: the solid stays whole and says so, never an empty one or a wrong cavity
+    @Test func hollowWithTooThickAWallIsShownFull() throws {
+        func check(_ solid: some Solid, wall: Double) throws {
+            let full = try #require(solid.volume)
+            let built = solid.hollow(wall: wall).build()
+            #expect(built.issues.contains { $0.contains("shown full") }, "\(solid) with \(wall) mm walls: \(built.issues)")
+            #expect(near(built.volume(of: "body") ?? 0, full, 1e-3))
+        }
+        try check(Box(40, 30, 20), wall: 10)
+        try check(Box(40, 30, 20), wall: 12)
+        try check(Cylinder(d: 30, h: 40), wall: 16)
+        try check(Sphere(d: 30), wall: 16)
+        try check(Cylinder(d: 30, h: 20).subtracting { Cylinder(d: 24, h: 20) }, wall: 2)  // the tube's own wall is 3
+        try check(Box(40, 30, 20).rounded(1), wall: 2)  // its corners would turn inside out
+        try check(Box(10), wall: 0)
+        try check(Box(10), wall: -1)
+        // with an open side too: OpenCascade answers with the full solid here
+        #expect(Box(40, 30, 20).rounded(1).hollow(wall: 2, open: .top).build().issues.contains { $0.contains("shown full") })
+    }
+
+    // a wall check and an STL export put triangles on the shape, which must not change its size
+    @Test func sizesStayTheSameOnceMeshed() throws {
+        let built = Cylinder(d: 30, h: 20).part("post").build()
+        let post = try #require(built["post"])
+        let exact = SIMD3<Double>(30, 30, 20)
+        #expect(near(length((built.size(of: "post") ?? .zero) - exact), 0, 1e-6))
+        #expect(built.walls(of: "post", thinnerThan: 1) != nil)
+        #expect(near(length((built.size(of: "post") ?? .zero) - exact), 0, 1e-6), "\(String(describing: built.size(of: "post"))) after a wall check")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("letcad-\(UUID().uuidString).stl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Exporter.writeSTL(shape: post, to: file, deflection: 0.05)
+        #expect(near(length((built.size(of: "post") ?? .zero) - exact), 0, 1e-6), "\(String(describing: built.size(of: "post"))) after an export")
+        // an imported STL has triangles only, and is still measured
+        let read = try #require(Shape.readSTL(from: file.path))
+        #expect(near(length((read.tightBounds.map { $0.max - $0.min } ?? .zero) - exact), 0, 0.1))
+    }
+
     @Test func cutOnASideGoesThroughThatWallOnly() throws {
         let open = Box(60, 40, 25).hollow(wall: 2, open: .top)
         let ported = open.cut(on: .front, from: .bottom) { Rectangle(10, 4).at(y: 6) }
