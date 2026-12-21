@@ -8,8 +8,9 @@ import OCCTSwift
 //
 // Rays go into the solid from points all over its surface, straight in, and the wall is as thick as the distance to
 // where they come out on the other side. A ray that comes out through a side at a steep angle, near an inside corner,
-// isn't counted. Sharp edges are thin by this measure too: a knife edge, a thread's crest, the ridge between engraved
-// letters, so leave parts with those out of a wall check, or expect them.
+// isn't counted. A place counts as thin only when it is thin over a few mm², so the tip of a sharp wedge, like the corner
+// where two strokes of an engraved letter meet, is left out. Long thin edges still count: a knife edge, a thread's crest,
+// a narrow ridge between engraved letters, so leave parts with those out of a wall check, or expect them.
 public struct WallSpot: CustomStringConvertible, Sendable {
     public var thickness: Double  // mm
     public var points: (SIMD3<Double>, SIMD3<Double>)  // where the ray went in, and where it came out on the other side
@@ -21,7 +22,7 @@ public struct WallSpot: CustomStringConvertible, Sendable {
 }
 
 public struct Walls: Sendable {
-    public var thinnest: WallSpot?  // nil when no ray came out, such as for a shape that isn't closed
+    public var thinnest: WallSpot?  // the thinnest place, leaving out sharp tips; nil when no ray came out, such as for a shape that isn't closed
     public var spots: [WallSpot]  // thinner than asked, thinnest first, each a few mm from the others
 }
 
@@ -66,12 +67,13 @@ public func walls(points: [SIMD3<Double>], triangles: [Int], thinnerThan limit: 
     let total = faces.reduce(0) { $0 + $1.area }
     let cell = max(limit / 2, (total / Double(max(samples, 1))).squareRoot(), 1e-3)
 
-    var thinnest: WallSpot?
-    var thin: [WallSpot] = []
+    var thickest: WallSpot?  // the thinnest of those at least `limit` thick
+    var thin: [(spot: WallSpot, area: Double)] = []  // with the share of the surface its point stands for
     for (i, face) in faces.enumerated() {
         let inward = -face.normal
         // the triangle cut into m × m smaller ones, a point in the middle of each
         let m = max(1, min(64, Int((face.area.squareRoot() * 1.5 / cell).rounded(.up))))
+        let share = face.area / Double(m * m)
         for u in 0..<m {
             for v in 0..<(m - u) {
                 for flip in [false, true] where !flip || u + v < m - 1 {
@@ -82,20 +84,42 @@ public func walls(points: [SIMD3<Double>], triangles: [Int], thinnerThan limit: 
                     guard let hit = tree.nearest(from: p, along: inward, skipping: i),
                           dot(faces[hit.face].normal, face.normal) < -0.5 else { continue }  // out through a side, near a corner
                     let spot = WallSpot(thickness: hit.distance, points: (p, p + hit.distance * inward))
-                    if hit.distance < thinnest?.thickness ?? .infinity { thinnest = spot }
-                    if hit.distance < limit { thin.append(spot) }
+                    if hit.distance < limit { thin.append((spot, share)) } else if hit.distance < thickest?.thickness ?? .infinity { thickest = spot }
                 }
             }
         }
     }
+    // A thin place must be thin over some area: the tip of a sharp wedge is thin over a sliver only, such as the
+    // corner where two strokes of an engraved letter meet, and is left out. A real thin wall is thin all along.
+    let reach = max(2, limit * 2)
+    let least = max(2, 4 * limit * limit)  // mm² of thin surface within reach, both sides of the wall counted
+    var grid: [SIMD3<Int>: [Int]] = [:]
+    func key(_ p: SIMD3<Double>) -> SIMD3<Int> { SIMD3(Int((p.x / reach).rounded(.down)), Int((p.y / reach).rounded(.down)), Int((p.z / reach).rounded(.down))) }
+    for (n, t) in thin.enumerated() { grid[key(t.spot.points.0), default: []].append(n) }
+    var real: [WallSpot] = []
+    for t in thin {
+        let k = key(t.spot.points.0)
+        var area = 0.0
+        search: for dx in -1...1 {
+            for dy in -1...1 {
+                for dz in -1...1 {
+                    for n in grid[k &+ SIMD3(dx, dy, dz)] ?? [] where length(thin[n].spot.points.0 - t.spot.points.0) < reach {
+                        area += thin[n].area
+                        if area >= least { break search }
+                    }
+                }
+            }
+        }
+        if area >= least { real.append(t.spot) }
+    }
     // the thinnest of each place, places at least a few mm apart
     let apart = max(3, limit * 3)
     var chosen: [WallSpot] = []
-    for spot in thin.sorted(by: { $0.thickness < $1.thickness }) where chosen.count < spots {
+    for spot in real.sorted(by: { $0.thickness < $1.thickness }) where chosen.count < spots {
         if chosen.contains(where: { length($0.points.0 - spot.points.0) < apart }) { continue }
         chosen.append(spot)
     }
-    return Walls(thinnest: thinnest, spots: chosen)
+    return Walls(thinnest: chosen.first ?? thickest, spots: chosen)
 }
 
 private struct WallTriangle {
