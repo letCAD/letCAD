@@ -137,6 +137,13 @@ public struct Outline: Profile, ProfilePrimitive {
         return SketchNode.extruded(points, height: depth + SideFrame.margin).placed(.translation(SIMD3(0, 0, -depth)))
     }
 
+    func flatten() -> Flat {
+        guard solved, segments.count > 1 else { return Flat(issues: issues) }
+        return Flat(faces: [wire(at: 0).flatMap { Shape.face(from: $0) }].compactMap { $0 }, issues: issues)
+    }
+
+    func contour() -> [Contour] { solved && segments.count > 1 ? [Contour(outer: points)] : [] }
+
     // the outline as straight lines, for the preview: as many for every outline with the same segments, so a loft can pair them
     var points: [SIMD2<Double>] {
         var list: [SIMD2<Double>] = []
@@ -190,39 +197,18 @@ extension Outline {
 
 // MARK: - Solids from outlines
 
-// A profile stood up on z = 0: `Extruded(Slot(37, 12), h: 3)`, `Extruded(.regular(6, acrossFlats: 5.5), h: 4)`
-public struct Extruded: Solid, Primitive {
-    public typealias Body = Never
-    let profile: any Profile
-    let height: Double
-
-    public init(_ profile: some Profile, h height: Double) { (self.profile, self.height) = (profile, height) }
-    public init(_ outline: Outline, h height: Double) { (profile, self.height) = (outline, height) }
-
-    // profiles are made as cutting tools, from -depth to a little above 0
-    private var depth: Double { height - SideFrame.margin }
-
-    private var notes: [String] { (profile as? Outline)?.issues ?? [] }
-
-    func render() -> Rendered {
-        var r = made("\(profile), \(height) high", height > 0 ? profile.solid(depth: depth)?.translated(by: SIMD3(0, 0, depth)) : nil)
-        r.issues = notes + r.issues
-        return r
-    }
-
-    func sketch() -> Sketched {
-        guard height > 0, let node = profile.sketchTool(depth: depth) else { return Sketched(issues: notes + ["\(profile) could not be made"]) }
-        return Sketched(solids: [node.placed(.translation(SIMD3(0, 0, depth)))], issues: notes)
-    }
-}
-
 // A smooth skin through outlines at different heights. They need the same segments in the same order, so each
-// side of one goes to the same side of the next
+// side of one goes to the same side of the next. Written with `profile:`, they can be any sketches with as many pieces and
+// holes each, such as a circle over a square:
+//
+//     Loft([(z: 0, profile: Rectangle(20, 20).rounded(3)), (z: 15, profile: Circle(d: 12))])
 public struct Loft: Solid, Primitive {
     public typealias Body = Never
     let sections: [(z: Double, outline: Outline)]
+    let profiles: [(z: Double, profile: any Profile)]  // instead of the outlines, when there are any
 
-    public init(_ sections: [(z: Double, outline: Outline)]) { self.sections = sections.sorted { $0.z < $1.z } }
+    public init(_ sections: [(z: Double, outline: Outline)]) { (self.sections, profiles) = (sections.sorted { $0.z < $1.z }, []) }
+    public init(_ sections: [(z: Double, profile: any Profile)]) { (self.sections, profiles) = ([], sections.sorted { $0.z < $1.z }) }
 
     private var problem: String? {
         guard sections.count > 1 else { return "A loft needs at least two outlines" }
@@ -231,7 +217,41 @@ public struct Loft: Solid, Primitive {
         return kinds.allSatisfy { $0 == kinds[0] } ? nil : "A loft's outlines need the same segments in the same order"
     }
 
+    // through any sketches: OpenCascade pairs their sides up
+    private func through() -> Rendered {
+        let what = "Loft through \(profiles.count) sketches"
+        let notes = profiles.flatMap(\.profile.notes)
+        let flats = profiles.map(\.profile.flat.islands)
+        guard let first = flats.first, flats.count > 1, !first.isEmpty else { return Rendered(issues: notes + ["\(what): it needs at least two"]) }
+        guard flats.allSatisfy({ $0.count == first.count && zip($0, first).allSatisfy { $0.holes.count == $1.holes.count } }) else {
+            return Rendered(issues: notes + ["\(what): they need as many pieces and holes each"])
+        }
+        func skin(_ wire: (Int) -> Wire) -> Shape? {
+            let builder = ThruSectionsBuilder(isSolid: true, isRuled: false, precision: 1e-4)
+            builder.checkCompatibility(true)
+            for (i, section) in profiles.enumerated() {
+                guard let placed = Shape.fromWire(wire(i))?.translated(by: SIMD3(0, 0, section.z)) else { return nil }
+                builder.addWire(placed)
+            }
+            guard builder.build(), let done = builder.shape?.orientedForward(), done.isValid else { return nil }
+            return done
+        }
+        var out = Rendered(issues: notes)
+        for piece in first.indices {
+            var solid = skin { flats[$0][piece].outer }
+            for hole in first[piece].holes.indices {
+                let tool = skin { flats[$0][piece].holes[hole] }
+                solid = solid.flatMap { s in tool.flatMap { s - $0 } }
+            }
+            guard let solid else { return Rendered(issues: notes + ["\(what) could not be made"]) }
+            out.solids.append(solid)
+        }
+        _ = out.fused()
+        return out
+    }
+
     func render() -> Rendered {
+        if !profiles.isEmpty { return through() }
         if let problem { return Rendered(issues: [problem]) }
         var r = made("Loft through \(sections.count) outlines", loft(sections.map { $0.outline.wire(at: $0.z) }, precision: 1e-4))
         r.issues = notes + r.issues
@@ -239,6 +259,12 @@ public struct Loft: Solid, Primitive {
     }
 
     func sketch() -> Sketched {
+        if !profiles.isEmpty {
+            // how the sides pair up isn't known without building it, so it keeps its mesh in the box around the sketches
+            let corners = profiles.flatMap { s in s.profile.contours.flatMap(\.outer).map { SIMD3($0.x, $0.y, s.z) } }
+            guard let box = Extent(around: corners, .identity) else { return Sketched(issues: ["Loft could not be made"]) }
+            return Sketched(solids: [.opaque(box)], issues: profiles.flatMap(\.profile.notes) + ["A loft through sketches is shown from the last build"])
+        }
         if let problem { return Sketched(issues: [problem]) }
         return Sketched(solids: [.loft(thinned(sections.map { (z: $0.z, points: $0.outline.points) }))], issues: notes)
     }

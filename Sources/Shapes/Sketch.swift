@@ -108,6 +108,7 @@ indirect enum SketchNode {
     case sphere(radius: Double)
     case slot(length: Double, width: Double, height: Double)  // a stadium, `length` along X, made upright like a box
     case extruded([SIMD2<Double>], height: Double)  // a closed outline of straight lines
+    case twisted([SIMD2<Double>], height: Double, degrees: Double, scale: Double)  // the same, turned and scaled evenly on the way up
     case loft([(z: Double, points: [SIMD2<Double>])])  // the same number of points at each height, straight in between
     case cable([SIMD3<Double>], radius: Double)
     case revolved([SIMD2<Double>], degrees: Double)  // a half section, x from the Z axis and y up, turned from +X counterclockwise
@@ -159,6 +160,14 @@ indirect enum SketchNode {
                 .union(SketchNode.cylinder(radius: r, height: h, .none).bounds(m.after(right))!)
         case .extruded(let points, let h):
             return Extent(around: points.flatMap { [SIMD3($0.x, $0.y, 0), SIMD3($0.x, $0.y, h)] }, m)
+        case .twisted(let points, let h, let degrees, let scale):
+            // a slice every 2°, at least the bottom and the top
+            let slices = max(Int(abs(degrees) / 2), 1)
+            return Extent(around: (0...slices).flatMap { i -> [SIMD3<Double>] in
+                let t = Double(i) / Double(slices), a = degrees * t * .pi / 180, size = 1 + (scale - 1) * t
+                let (c, s) = (cos(a) * size, sin(a) * size)
+                return points.map { SIMD3($0.x * c - $0.y * s, $0.x * s + $0.y * c, h * t) }
+            }, m)
         case .revolved(let points, _):
             let reach = points.map { abs($0.x) }.max() ?? 0
             let low = points.map(\.y).min() ?? 0, high = points.map(\.y).max() ?? 0
@@ -258,6 +267,8 @@ indirect enum SketchNode {
             return ["op": "slot", "length": length, "width": width, "h": h]
         case .extruded(let points, let h):
             return ["op": "extrude", "points": points.flatMap { [$0.x, $0.y] }, "h": h]
+        case .twisted(let points, let h, let degrees, let scale):
+            return ["op": "extrude", "points": points.flatMap { [$0.x, $0.y] }, "h": h, "degrees": degrees, "scale": scale]
         case .revolved(let points, let degrees):
             return ["op": "revolve", "points": points.flatMap { [$0.x, $0.y] }, "degrees": degrees]
         case .loft(let sections):
