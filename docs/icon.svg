@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="letCAD">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33363f"/>
+      <stop offset="1" stop-color="#15161a"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <!-- a cube with a bore through its top, seen from the corner -->
+  <g stroke-linejoin="round" stroke-width="14">
+    <path d="M256 106 386 181 256 256 126 181Z" fill="#ffd84a" stroke="#ffd84a"/>
+    <path d="M126 181 256 256V406L126 331Z" fill="#f2b400" stroke="#f2b400"/>
+    <path d="M386 181 256 256V406L386 331Z" fill="#c98a00" stroke="#c98a00"/>
+  </g>
+  <ellipse cx="256" cy="181" rx="62" ry="36" fill="#7a5200"/>
+  <path d="M199 192a62 36 0 0 1 114 0a62 36 0 0 1-114 0" fill="#2a1d00"/>
+  <!-- let braces, one on each side face -->
+  <g fill="none" stroke="#1c1d22" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path transform="matrix(.866 .5 0 1 191 293.500)" d="M14 -44C-8 -44 -2 -26 -2 -16 -2 -5 -8 0 -18 0 -8 0 -2 5 -2 16 -2 26 -8 44 14 44"/>
+    <path transform="matrix(.866 -.5 0 1 321 293.500)" d="M-14 -44C8 -44 2 -26 2 -16 2 -5 8 0 18 0 8 0 2 5 2 16 2 26 8 44 -14 44"/>
+  </g>
+</svg>
