@@ -38,6 +38,21 @@ struct Case: Solid {
 - **Standard parts included.** Screws, nuts, inserts, bearings, extrusion and connectors, with holes that fit them.
 - **Plain Swift.** Diff it, review it, test it: `#expect(Case().volume > 0)`.
 
+## Examples
+
+<table>
+<tr>
+<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/bottle"><img src="docs/examples/bottle.png" alt="Screw-top bottle"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/bottle">Screw-top bottle</a></b><br><sub>revolved, threaded, engraved</sub></td>
+<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/wrench"><img src="docs/examples/wrench.png" alt="Wrench"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/wrench">Wrench</a></b><br><sub>one flat sketch, extruded</sub></td>
+<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/controller"><img src="docs/examples/controller.png" alt="Controller box"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/controller">Controller box</a></b><br><sub>screws, inserts and a 2020 rail</sub></td>
+</tr>
+<tr>
+<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20"><img src="docs/examples/lsh20.png" alt="Battery case"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20">Battery case</a></b><br><sub>checked for wall and clearance</sub></td>
+<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/pen-cup"><img src="docs/examples/pen-cup.png" alt="Pen cup"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/pen-cup">Pen cup</a></b><br><sub>a rounded hexagon, twisted</sub></td>
+<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/phone-stand"><img src="docs/examples/phone-stand.png" alt="Phone stand"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/phone-stand">Phone stand</a></b><br><sub>sketched on a sloped face</sub></td>
+</tr>
+</table>
+
 ## Install
 
 ```swift
@@ -48,7 +63,7 @@ Add the product `LetCAD`, or `LetCADParts` for the standard parts too. It needs 
 
 ## See it live
 
-[letCAD Studio](https://github.com/letCAD/Studio), in the screenshot, shows your model beside its code, with a slider for every size you mark. Start from one of its [examples](https://github.com/letCAD/Studio/tree/main/Examples).
+[letCAD Studio](https://github.com/letCAD/Studio), in the screenshot, shows your model beside its code, with a slider for every size you mark. Its [examples](https://github.com/letCAD/Studio/tree/main/Examples), pictured above, are a good place to start.
 
 ## Learn more
 
