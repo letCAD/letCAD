@@ -16,6 +16,7 @@ import OCCTSwift
 public protocol Solid {
     associatedtype Body: Solid
     @SolidBuilder var body: Body { get }
+    var color: Color { get }  // what it is shown in, `.automatic` unless the struct gives one, see Color
 }
 
 // The building blocks have no body: they make their geometry directly
@@ -27,7 +28,7 @@ extension Never: Solid {
     public typealias Body = Never
 }
 
-// The ones this library makes. Kept internal, so the public protocol stays `body` and nothing else
+// The ones this library makes. Kept internal, so the public protocol stays `body` and `color`
 protocol Primitive {
     func render() -> Rendered
     func sketch() -> Sketched  // the instant preview, see Sketch.swift
@@ -35,7 +36,7 @@ protocol Primitive {
 
 func render(_ solid: any Solid) -> Rendered {
     if let primitive = solid as? any Primitive { return primitive.render() }
-    return render(solid.body)
+    return render(solid.body).painted(by: solid)
 }
 
 // MARK: - Result builder
@@ -112,7 +113,7 @@ extension Solid {
         if !r.solids.isEmpty {
             let (body, issues) = fuse(r.solids)
             built.issues += issues
-            if let body { built.parts.insert(Part(name: "body", shape: body), at: 0) }
+            if let body { built.parts.insert(Part(name: "body", shape: body, color: r.paint?.rgb), at: 0) }
         }
         return built
     }
@@ -157,6 +158,7 @@ struct Rendered {
     var wall: Double? = nil  // set by `hollow`, so a cut on a face knows how deep the wall is
     var before: Shape? = nil  // the solid before the last boolean, so `Edges.new` can tell which edges it made
     var tags: [Tag] = []  // solids marked with `tagged`, where they are now, for `Edges.of`
+    var paint: Paint? = nil  // the colour of the solids, for the part they become; nil while there are none
     var probes: [Probe] = []  // where the solid a click in the viewer asked about went, see Picking
 
     var isEmpty: Bool { solids.isEmpty && parts.isEmpty }
@@ -168,6 +170,7 @@ struct Rendered {
         parts += other.parts
         issues += other.issues
         wall = wall ?? other.wall
+        paint = paint ?? other.paint  // the first, when solids of several colours are joined
         tags += other.tags
         probes += other.probes
     }

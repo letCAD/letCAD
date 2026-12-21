@@ -201,7 +201,8 @@ func named(_ input: Rendered, _ name: String, ghost: Bool, color: Int?) -> Rende
         return r
     }
     r.solids = []
-    r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color), at: 0)
+    r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color ?? r.paint?.rgb), at: 0)
+    r.paint = nil  // it's the part's now
     Picking.capture(&r, part: name, shape)
     return r
 }
