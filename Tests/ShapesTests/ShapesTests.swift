@@ -535,4 +535,17 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(ribs.volume ?? 0, written.volume ?? -1))
         #expect(Box(3).repeated(0).build().parts.isEmpty)
     }
+
+    @Test func wallsFindTheThinPlace() throws {
+        // 2 mm walls everywhere: nothing thinner than 1.5 mm, and the thinnest is 2
+        let cup = try #require(Box(40, 30, 20).hollow(wall: 2, open: .top).walls(thinnerThan: 1.5))
+        #expect(cup.spots.isEmpty)
+        #expect(near(cup.thinnest?.thickness ?? 0, 2, 0.05))
+        // a hole 0.8 mm from the right side
+        let holed = Box(40, 30, 20).subtracting { Cylinder(d: 10, h: 30).offset(x: 14.2, z: -5) }
+        let thin = try #require(holed.walls(thinnerThan: 1.2))
+        let spot = try #require(thin.spots.first)
+        #expect(near(spot.thickness, 0.8, 0.05))
+        #expect(spot.points.0.x > 18 && spot.points.1.x > 18)
+    }
 }
