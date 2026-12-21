@@ -18,7 +18,7 @@ public enum Axis: Sendable {
     }
 }
 
-// A side of a solid, and the direction it faces. The front faces -Y, as code2CAD's Front view looks
+// A side of a solid, and the direction it faces. The front faces -Y, as letCAD Studio's Front view looks
 public enum Side: Sendable, CaseIterable {
     case top, bottom, front, back, left, right
 
@@ -66,7 +66,7 @@ public struct Stack: Solid, Primitive {
         var reached: Double?  // how far along the direction the solids before reach
         let i = direction.axis.index
         for child in children {
-            var piece = Shapes.render(child)
+            var piece = LetCAD.render(child)
             guard let b = piece.bounds else { result.merge(piece); continue }
             // along the direction, so `.down` works the same way as `.up`
             let (start, end) = direction.sign > 0 ? (b.min[i], b.max[i]) : (-b.max[i], -b.min[i])

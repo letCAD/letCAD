@@ -36,13 +36,13 @@ public func walls(of shape: Shape, thinnerThan limit: Double, deflection: Double
 extension Built {
     // the walls of a part, see `walls(of:thinnerThan:)`
     public func walls(of part: String, thinnerThan limit: Double) -> Walls? {
-        self[part].flatMap { Shapes.walls(of: $0, thinnerThan: limit) }
+        self[part].flatMap { LetCAD.walls(of: $0, thinnerThan: limit) }
     }
 }
 
 extension Solid {
     public func walls(thinnerThan limit: Double) -> Walls? {
-        shape.flatMap { Shapes.walls(of: $0, thinnerThan: limit) }
+        shape.flatMap { LetCAD.walls(of: $0, thinnerThan: limit) }
     }
 }
 

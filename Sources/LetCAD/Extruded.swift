@@ -123,7 +123,7 @@ public struct ExtrudedUpTo: Solid, Primitive {
 
     func render() -> Rendered {
         var r = Rendered(issues: profile.notes)
-        var other = Shapes.render(target)
+        var other = LetCAD.render(target)
         r.issues += other.issues
         other.solids += other.parts.map(\.shape)
         other.parts = []

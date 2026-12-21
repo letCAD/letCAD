@@ -126,7 +126,7 @@ extension Wire {
             let ends = min(apart(a.last!, b.first!), apart(a.last!, b.last!)), starts = min(apart(a.first!, b.first!), apart(a.first!, b.last!))
             if starts < ends { pieces[0].reverse() }
         }
-        let tolerance = max(0.02, bounds.map { Shapes.length($0.max - $0.min) / 5000 } ?? 0)
+        let tolerance = max(0.02, bounds.map { LetCAD.length($0.max - $0.min) / 5000 } ?? 0)
         for piece in pieces.map({ fewer($0, tolerance) }) {
             let next = list.last.map { apart($0, piece.first!) > apart($0, piece.last!) } == true ? piece.reversed() : piece
             list += list.isEmpty ? next[...] : next.dropFirst()

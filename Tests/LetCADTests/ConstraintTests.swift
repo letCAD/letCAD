@@ -1,7 +1,7 @@
 import Foundation
 import OCCTSwift
 import Testing
-@testable import Shapes
+@testable import LetCAD
 
 // `Outline { rules }`: the sketch solver, on its own and as the fahlo housing's cross-section
 

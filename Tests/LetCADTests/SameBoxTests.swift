@@ -1,14 +1,14 @@
 import Foundation
 import OCCTSwift
 import Testing
-import Shapes
+import LetCAD
 
-// The box with a lid from Examples/box, written twice: once with OCCTSwift alone, and once with Shapes.
-// Both must give the same solids. The README quotes the size of each, so keep the two halves in step.
+// The box with a lid from letCAD Studio's Examples/box, written twice: once with OCCTSwift alone, and once with LetCAD.
+// Both must give the same solids. Studio's README quotes the size of each, so keep the two halves in step.
 
-// MARK: Shapes
+// MARK: LetCAD
 
-private struct ShapesBox: Solid {
+private struct LetCADBox: Solid {
     var width = 60.0, depth = 40.0, height = 30.0, wall = 2.0, corner = 3.0
 
     var body: some Solid {
@@ -19,8 +19,8 @@ private struct ShapesBox: Solid {
     }
 }
 
-private struct ShapesLid: Solid {
-    var box = ShapesBox()
+private struct LetCADLid: Solid {
+    var box = LetCADBox()
     var height = 3.0, gap = 0.2, label = 1.0, plug = 3.0
 
     var body: some Solid {
@@ -80,10 +80,10 @@ private struct RawLid {
         let rawBody = try #require(raw.body())
         let rawLid = try #require(RawLid(label: label).build(raw))
 
-        let box = ShapesBox(corner: corner)
+        let box = LetCADBox(corner: corner)
         let built = Group {
             box.part("box")
-            ShapesLid(box: box, label: label).part("lid")
+            LetCADLid(box: box, label: label).part("lid")
         }.build()
         #expect(built.issues.isEmpty)
 

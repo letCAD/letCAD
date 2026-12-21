@@ -21,7 +21,7 @@ extension Solid {
     // how much of the two is in the same place, in mm³; 0 when they don't overlap
     public func overlap(with other: some Solid) -> Double? {
         guard let a = shape, let b = other.shape else { return nil }
-        return Shapes.overlap(a, b)
+        return LetCAD.overlap(a, b)
     }
 }
 

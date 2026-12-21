@@ -1,4 +1,4 @@
-import Shapes
+import LetCAD
 
 // Ball bearings stand on z = 0 around the Z axis. Sizes are bore x outside x width, ISO 15 for the
 // deep groove ones, so `Bearing(.b608)` is the 8 x 22 x 7 skateboard bearing.

@@ -1,15 +1,15 @@
 import Foundation
 import OCCTSwift
 import Testing
-@testable import Shapes
+@testable import LetCAD
 
-// `swift test --filter ShapesTests` checks the DSL against OpenCascade. One at a time: OpenCascade
+// `swift test --filter LetCADTests` checks the DSL against OpenCascade. One at a time: OpenCascade
 // shares geometry between shapes, and isn't safe to use from several threads at once.
 private func near(_ a: Double, _ b: Double, _ tolerance: Double = 1e-3) -> Bool { abs(a - b) < tolerance }
 private func extent(_ solid: some Solid) -> Extent? { render(solid).bounds }
 private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -1 }
 
-@Suite(.serialized) struct ShapesTests {
+@Suite(.serialized) struct LetCADTests {
     @Test func fitsFindOverlapsTouchesAndSmallGaps() throws {
         let built = Group {
             Box(10).part("a")  // -5 to 5
@@ -493,7 +493,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     }
 
     private func pick(_ solid: some Solid, line: Int?, part: String, at points: [[Double]]) throws -> Picked {
-        let file = line == nil ? "" : #""file":"ShapesTests.swift","line":\#(line!),"#
+        let file = line == nil ? "" : #""file":"LetCADTests.swift","line":\#(line!),"#
         let points = points.map { "[\($0.map { "\($0)" }.joined(separator: ","))]" }.joined(separator: ",")
         let json = Picking.answer(#"{\#(file)"part":"\#(part)","points":[\#(points)],"reach":0.3}"#) { solid }
         return try JSONDecoder().decode(Picked.self, from: Data(json.utf8))

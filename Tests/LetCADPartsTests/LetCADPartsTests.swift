@@ -1,13 +1,13 @@
 import Foundation
-import Parts
-import Shapes
+import LetCADParts
+import LetCAD
 import Testing
 
-// `swift test --filter PartsTests` checks the tables against the standards, then the solids against the tables.
+// `swift test --filter LetCADPartsTests` checks the tables against the standards, then the solids against the tables.
 // One at a time: OpenCascade isn't safe to use from several threads at once.
 private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool { a.map { abs($0 - b) < tolerance } ?? false }
 
-@Suite(.serialized) struct PartsTests {
+@Suite(.serialized) struct LetCADPartsTests {
     // MARK: - Tables, against the standards
 
     @Test func metricSizesFollowISO261And273() {

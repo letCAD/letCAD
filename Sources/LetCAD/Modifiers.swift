@@ -16,7 +16,7 @@ public struct Modified: Solid, Primitive {
     }
 
     func render() -> Rendered {
-        let input = Shapes.render(content)
+        let input = LetCAD.render(content)
         return slow && Picking.isActive && !input.probes.isEmpty ? input : change(input)
     }
     func sketch() -> Sketched { preview(sketched(content)) }
@@ -143,7 +143,7 @@ public struct Once: Solid, Primitive {
     // what went wrong is told once too, by the first to use it
     func render() -> Rendered {
         if let done = store.rendered { return done }
-        var made = Shapes.render(content)
+        var made = LetCAD.render(content)
         _ = made.fused()
         store.rendered = made
         store.rendered?.issues = []
@@ -152,7 +152,7 @@ public struct Once: Solid, Primitive {
 
     func sketch() -> Sketched {
         if let done = store.sketched { return done }
-        var made = Shapes.sketched(content)
+        var made = LetCAD.sketched(content)
         let id = "\(UInt(bitPattern: ObjectIdentifier(store)))"
         made.solids = made.fused().map { [.once(id, $0)] } ?? []
         store.sketched = made

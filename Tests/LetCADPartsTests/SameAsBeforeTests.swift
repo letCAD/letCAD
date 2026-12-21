@@ -1,6 +1,6 @@
 import Foundation
-import Parts
-import Shapes
+import LetCADParts
+import LetCAD
 import Testing
 
 // The parts that are now drawn by their rules, against the hand-computed geometry they replaced: the T-slot

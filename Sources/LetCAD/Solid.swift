@@ -63,7 +63,7 @@ public struct Group: Solid, Primitive {
     init(_ children: [any Solid]) { self.children = children }
 
     func render() -> Rendered {
-        children.reduce(into: Rendered()) { $0.merge(Shapes.render($1)) }
+        children.reduce(into: Rendered()) { $0.merge(LetCAD.render($1)) }
     }
 
     func sketch() -> Sketched {
@@ -94,7 +94,7 @@ extension Optional: Solid where Wrapped: Solid {
 
 extension Optional: Primitive where Wrapped: Solid {
     func render() -> Rendered {
-        if let solid = self { return Shapes.render(solid) }
+        if let solid = self { return LetCAD.render(solid) }
         return Rendered(issues: ["A raw shape was nil, OpenCascade could not make it"])
     }
 
@@ -107,7 +107,7 @@ extension Optional: Primitive where Wrapped: Solid {
 extension Solid {
     // Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong
     public func build() -> Built {
-        let r = Shapes.render(self)
+        let r = LetCAD.render(self)
         var built = Built(parts: r.parts, issues: r.issues)
         if !r.solids.isEmpty {
             let (body, issues) = fuse(r.solids)
@@ -119,7 +119,7 @@ extension Solid {
 
     // All of it as one OCCTSwift shape, named parts and ghosts included, nil when there is nothing
     public var shape: Shape? {
-        let r = Shapes.render(self)
+        let r = LetCAD.render(self)
         return fuse(r.solids + r.parts.map(\.shape)).shape
     }
 }
@@ -140,7 +140,7 @@ public struct Built {
     public var parts: [Part]
     public var issues: [String]  // what could not be done, the model was made without it
 
-    // the parts that are made, and the ghosts, in the shape code2CAD's Assembly takes
+    // the parts that are made, and the ghosts, in the shape letCAD Studio's Assembly takes
     public var printed: [(name: String, shape: Shape)] { parts.filter { !$0.ghost }.map { ($0.name, $0.shape) } }
     public var ghosts: [(name: String, shape: Shape)] { parts.filter(\.ghost).map { ($0.name, $0.shape) } }
 

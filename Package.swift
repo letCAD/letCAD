@@ -1,0 +1,22 @@
+// swift-tools-version: 6.1
+import PackageDescription
+
+let package = Package(
+    name: "letCAD",
+    platforms: [.macOS(.v13)],
+    products: [
+        .library(name: "LetCAD", targets: ["LetCAD"]),
+        .library(name: "LetCADParts", targets: ["LetCADParts"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/SecondMouseAU/OCCTSwift.git", exact: "4.0.2")
+    ],
+    targets: [
+        // a declarative way to write the model, like SwiftUI. It uses OCCTSwift only
+        .target(name: "LetCAD", dependencies: [.product(name: "OCCTSwift", package: "OCCTSwift")]),
+        // standard parts with their real sizes: screws, nuts, inserts, holes, bearings, extrusion, connectors
+        .target(name: "LetCADParts", dependencies: ["LetCAD"]),
+        .testTarget(name: "LetCADTests", dependencies: ["LetCAD", .product(name: "OCCTSwift", package: "OCCTSwift")]),
+        .testTarget(name: "LetCADPartsTests", dependencies: ["LetCADParts", "LetCAD"]),
+    ]
+)

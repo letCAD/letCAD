@@ -10,6 +10,9 @@ import OCCTSwift
 // shortest one made of the usual words (`.top`, `.vertical`, `.circles`, `.new`, `.of("tag")`, `.at(.top)`…)
 // that takes exactly those edges: a rule about what the edges are, so it still takes them when the sizes change.
 public enum Picking {
+    // this library's own files, whichever checkout it was compiled from: the viewer reads its names from them, for completion
+    public static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+
     struct Request: Decodable {
         let file: String?  // the edge step's file name and line; without them, the part as it is made
         let line: Int?

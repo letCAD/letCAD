@@ -1,12 +1,12 @@
 import Foundation
 import OCCTSwift
 import Testing
-@testable import Shapes
+@testable import LetCAD
 
 private func near(_ a: Double, _ b: Double, _ tolerance: Double = 1e-3) -> Bool { abs(a - b) < tolerance }
 private func volume(_ solid: some Solid) -> Double { render(solid).solids.first?.volume ?? -1 }
 
-extension ShapesTests {
+extension LetCADTests {
     // Sketches: what they are made into, combined, and stood up. In the same serialized suite, as OpenCascade isn't safe from
     // several threads at once
     @Suite struct Sketches {

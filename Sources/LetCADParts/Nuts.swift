@@ -1,4 +1,4 @@
-import Shapes
+import LetCAD
 
 // Nuts and washers stand on z = 0 around the Z axis. A nut's corner points along X, like `Outline.regular`.
 

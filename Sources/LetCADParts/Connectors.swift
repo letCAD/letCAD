@@ -1,4 +1,4 @@
-import Shapes
+import LetCAD
 
 // Openings for connectors, drawn as profiles for `cut(on:)`, and the connector itself as a block to show
 // as a ghost. Each profile is centred: place it with `.at(x:y:)` from the middle of the connector.

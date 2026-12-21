@@ -192,7 +192,7 @@ extension Solid {
         return Modified(self, { input in
             guard let b = input.bounds else { return input }
             let frame = SideFrame(side, b, origin), step = "Raising from the \(side)"
-            var tool = Shapes.render(raised)
+            var tool = LetCAD.render(raised)
             tool.solids = tool.solids.compactMap { frame.place($0) }
             var r = input
             r.issues += tool.issues
@@ -212,7 +212,7 @@ extension Solid {
 // joined to the solid, with a note when it stands apart from it
 private func raise(_ base: Rendered, _ tool: some Solid, _ step: String) -> Rendered {
     var base = base
-    let tool = Shapes.render(tool)
+    let tool = LetCAD.render(tool)
     base.issues += tool.issues
     guard !tool.solids.isEmpty else { return base }
     let before = base.fused()?.solidCount ?? 0
@@ -241,7 +241,7 @@ extension Solid {
     //     bottle.section(z: 40).offset(by: 0.3).extruded(h: 10)  // a sleeve's inside, for the bottle at that height
     public func section(on plane: Plane) -> ModifiedProfile {
         ModifiedProfile("Section") {
-            var r = Shapes.render(self)
+            var r = LetCAD.render(self)
             r.solids += r.parts.map(\.shape)
             guard let shape = r.fused()?.moved(by: plane.rigid.inverse), let b = shape.tightBounds,
                   let sheet = Rectangle(2 * (max(abs(b.min.x), abs(b.max.x)) + 1), 2 * (max(abs(b.min.y), abs(b.max.y)) + 1)).flat.faces.first
@@ -259,7 +259,7 @@ extension Solid {
     //     box.outline(ofFace: .on(.top)).offset(by: -0.2).extruded(h: 1)
     public func outline(ofFace rule: Faces) -> ModifiedProfile {
         ModifiedProfile("Outline of a face") {
-            var r = Shapes.render(self)
+            var r = LetCAD.render(self)
             r.solids += r.parts.map(\.shape)
             let step = "The outline of a face"
             guard let shape = r.fused(), let found = rule.pick(in: shape, tags: r.tags, step) else {

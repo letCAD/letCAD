@@ -99,6 +99,6 @@ private func boxGap(_ p: (min: SIMD3<Double>, max: SIMD3<Double>), _ q: (min: SI
 extension Built {
     // every pair of parts, ghosts included, that overlap, touch or are nearer than `within` mm
     public func fits(within gap: Double, tolerance: Double = 0.01) -> [Fit] {
-        Shapes.fits(parts.map { ($0.name, $0.shape) }, within: gap, tolerance: tolerance).fits
+        LetCAD.fits(parts.map { ($0.name, $0.shape) }, within: gap, tolerance: tolerance).fits
     }
 }

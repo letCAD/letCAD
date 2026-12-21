@@ -77,7 +77,7 @@ public struct Imported: Solid, Primitive, Sendable {
     }
 
     private static var keptFiles: URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("code2CAD/imported")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("letCAD/imported")
     }
 
     // in the user's caches folder, one file for each imported file; a newer version takes its place. Small ones are quick to read

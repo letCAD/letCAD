@@ -1,4 +1,4 @@
-import Shapes
+import LetCAD
 
 // T-slot aluminium extrusion of the 20 series (2020, 2040, 2060, 2080), slot 6, standing on z = 0 and going up
 // `length`. The outside, the slot opening, the lip and the M5 bore are the standard sizes; the cavity behind

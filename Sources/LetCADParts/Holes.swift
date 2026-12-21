@@ -1,5 +1,5 @@
 import Foundation
-import Shapes
+import LetCAD
 
 // Holes to cut, from the surface at z = 0 down `depth`. Each reaches 1 mm above z = 0 so the cut is clean,
 // and is meant for `subtracting`:
