@@ -40,10 +40,22 @@ extension Solid {
     public var color: Color { .automatic }
 }
 
-// a colour given in the code, and the struct whose `color` it is
+// a colour given in the code, and by what: a struct's `color`, a `.color(…)` call, or neither for `.part(_:color:)`
 struct Paint: Equatable {
     var rgb: Int
-    var owner: String?  // nil for `.part(_:color:)`
+    var owner: String? = nil  // the struct
+    var at: CodeLine? = nil  // the call
+}
+
+// where a call is in the code: its file's name, and the line and column of its "(", from 1
+public struct CodeLine: Sendable, Hashable {
+    public let file: String
+    public let line, column: Int
+
+    // file: as `#fileID` has it, "module/File.swift"
+    init(file: String, line: Int, column: Int) {
+        (self.file, self.line, self.column) = (file.split(separator: "/").last.map(String.init) ?? file, line, column)
+    }
 }
 
 extension Color {
@@ -83,10 +95,48 @@ extension Sketched {
     }
 }
 
+// MARK: - The modifier
+
 extension Solid {
-    // The colour of each part that has one, by name, and the struct whose `color` gives it, nil for `.part(_:color:)`.
-    // "body" is what isn't a named part. Read from the instant preview, so nothing is built
-    public func partColors() -> [(name: String, rgb: Int, owner: String?)] {
-        sketched(self).allParts.compactMap { part in part.paint.map { (part.name, $0.rgb, $0.owner) } }
+    // The colour of the part this becomes, and of the parts in it that have none yet, so one written further in wins, as
+    // in SwiftUI. For a shape without a struct of its own; the `color` of a struct is over the ones in its body
+    //
+    //     Cylinder(d: 30, h: 5).color("#5b8ec4").part("cap")
+    public func color(_ color: Color, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        let issues = color.isUnreadable ? ["A colour in \(CodeLine(file: file, line: line, column: column).file), line \(line), is not written \"#rrggbb\", like \"#5b8ec4\""] : []
+        let paint = color.rgb.map { Paint(rgb: $0, at: CodeLine(file: file, line: line, column: column)) }
+        return Modified(self, { input in
+            var r = input
+            r.issues += issues
+            guard let paint else { return r }
+            if !r.solids.isEmpty { r.paint = r.paint ?? paint }
+            for i in r.parts.indices where r.parts[i].color == nil { r.parts[i].color = paint.rgb }
+            return r
+        }, preview: { input in
+            var s = input
+            s.issues += issues
+            guard let paint else { return s }
+            if !s.solids.isEmpty { s.paint = s.paint ?? paint }
+            for i in s.parts.indices where s.parts[i].paint == nil { s.parts[i].paint = paint }
+            return s
+        })
+    }
+}
+
+// MARK: - For the viewer
+
+// a part's colour, and what in the code gives it: the struct whose `color` it is or the `.color(…)` call, neither for `.part(_:color:)`
+public struct PartColor: Sendable, Equatable {
+    public let name: String
+    public let rgb: Int  // 0xRRGGBB
+    public let owner: String?
+    public let at: CodeLine?
+}
+
+extension Solid {
+    // The colour of each part that has one, "body" for what isn't a named part. Read from the instant preview, so
+    // nothing is built
+    public func partColors() -> [PartColor] {
+        sketched(self).allParts.compactMap { part in part.paint.map { PartColor(name: part.name, rgb: $0.rgb, owner: $0.owner, at: $0.at) } }
     }
 }

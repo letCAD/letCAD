@@ -233,6 +233,28 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(Kit().previewJSON().contains("\"color\":\(0xe8994a)"))
     }
 
+    @Test func theColorModifierPaintsThePartItBecomes() throws {
+        let line = #line; let cup = Box(10).subtracting { Box(4).color("#ff0000") }.color("#5b8ec4").part("cup")
+        let model = Group {
+            cup
+            Group { Box(5).part("lid").color("#E8994A"); Box(5).part("clip", color: 0x123456) }.color("#000000")  // set ones stay
+            Box(3).color("#aaaaaa").offset(z: 20)  // what isn't a part is the body
+            Cylinder(d: 5, h: 20).ghost("pin")
+        }
+        #expect(colors(model) == ["body": 0xaaaaaa, "cup": 0x5b8ec4, "lid": 0xe8994a, "clip": 0x123456])  // a cut's tool doesn't paint
+        let at = Dictionary(model.partColors().map { ($0.name, $0.at) }, uniquingKeysWith: { a, _ in a })
+        #expect(at["cup"] == CodeLine(file: "LetCADTests/LetCADTests.swift", line: line, column: 90))  // the "(" of `.color`
+        #expect(at["cup"]??.file == "LetCADTests.swift")
+        #expect(at["clip"] == .some(nil))
+
+        #expect(colors(Box(5).color("#111111").color("#222222").part("a")) == ["a": 0x111111])  // further in wins
+        #expect(colors(Lid().color("#222222").part("lid")) == ["lid": 0xe8994a])
+        #expect(colors(Plain().color(.red).part("plain")) == ["plain": 0xff0000])
+        let wrong = Box(5).color("blue").part("a").build()
+        #expect(wrong.parts.first?.color == nil)
+        #expect(wrong.issues.contains { $0.contains("LetCADTests.swift") && $0.contains("#rrggbb") })
+    }
+
     @Test func aColorIsWrittenAsHex() {
         #expect(("#E8994a" as Color).rgb == 0xe8994a)
         #expect(Color.red.rgb == 0xff0000)  // OCCTSwift's names work too
