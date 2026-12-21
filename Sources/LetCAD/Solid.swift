@@ -220,8 +220,12 @@ func fuse(_ shapes: [Shape]) -> (shape: Shape?, issues: [String]) {
 }
 
 extension Shape {
-    // `bounds` can be loose around curved faces, which would leave gaps in a Stack
-    var tightBounds: (min: SIMD3<Double>, max: SIMD3<Double>)? { boundingBoxOptimal() ?? bounds }
+    // `bounds` can be loose around curved faces, which would leave gaps in a Stack. Both measure the triangles once the
+    // shape has some, after a wall check or an STL export, and add how far those may be off, so a copy without them is measured
+    var tightBounds: (min: SIMD3<Double>, max: SIMD3<Double>)? {
+        let exact = copy(copyGeometry: false, copyMesh: false) ?? self
+        return exact.boundingBoxOptimal() ?? exact.bounds
+    }
 }
 
 struct Extent {
