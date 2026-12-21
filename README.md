@@ -40,16 +40,160 @@ struct Case: Solid {
 
 ## Examples
 
+From two lines to a whole part. Click a picture for the full model, with a slider for each size.
+
 <table>
 <tr>
-<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/bottle"><img src="docs/examples/bottle.png" alt="Screw-top bottle"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/bottle">Screw-top bottle</a></b><br><sub>revolved, threaded, engraved</sub></td>
-<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/wrench"><img src="docs/examples/wrench.png" alt="Wrench"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/wrench">Wrench</a></b><br><sub>one flat sketch, extruded</sub></td>
-<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/controller"><img src="docs/examples/controller.png" alt="Controller box"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/controller">Controller box</a></b><br><sub>screws, inserts and a 2020 rail</sub></td>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/cube"><img src="docs/examples/cube.png" alt="Rounded cube"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/cube">Rounded cube</a></b><br>a box, rounded</td>
+<td>
+
+```swift
+Box(34)
+    .rounded(7)
+```
+
+</td>
 </tr>
 <tr>
-<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20"><img src="docs/examples/lsh20.png" alt="Battery case"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20">Battery case</a></b><br><sub>checked for wall and clearance</sub></td>
-<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/pen-cup"><img src="docs/examples/pen-cup.png" alt="Pen cup"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/pen-cup">Pen cup</a></b><br><sub>a rounded hexagon, twisted</sub></td>
-<td align="center" width="33%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/phone-stand"><img src="docs/examples/phone-stand.png" alt="Phone stand"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/phone-stand">Phone stand</a></b><br><sub>sketched on a sloped face</sub></td>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20"><img src="docs/examples/lsh20.png" alt="Battery case"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20">Battery case</a></b><br>the cap: stacked, cut and engraved</td>
+<td>
+
+```swift
+Stack(.up) {
+    Cylinder(r: 18.45, h: 6)  // slides into the cup
+    Cylinder(r: 20.65, h: 21.05)
+}
+.subtracting {
+    Cylinder(r: 17.25, h: 26.05).offset(z: -1)
+}
+.chamfered(0.8, edges: .top)
+.cut(on: .top, depth: 0.6) {
+    Text("LSH20", size: 8.4)
+}
+```
+
+</td>
+</tr>
+<tr>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/pen-cup"><img src="docs/examples/pen-cup.png" alt="Pen cup"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/pen-cup">Pen cup</a></b><br>a sketch, twisted on its way up</td>
+<td>
+
+```swift
+let cup = Outline.regular(6, acrossFlats: 72)
+    .rounded(9)
+
+cup.extruded(h: 95, twist: 60)
+    .adding { cup.offset(by: 3).extruded(h: 3) }
+    .subtracting {
+        cup.offset(by: -2)
+            .extruded(h: 93, twist: 60 * 93 / 95)
+            .rotated(60 * 3 / 95)
+            .offset(z: 3)
+    }
+```
+
+</td>
+</tr>
+<tr>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/bottle"><img src="docs/examples/bottle.png" alt="Screw-top bottle"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/bottle">Screw-top bottle</a></b><br>the bottle: turned, hollowed and threaded</td>
+<td>
+
+```swift
+let half = Outline(from: [0, 0],
+    .line(to: [28, 0]), .line(to: [28, 102]),
+    .curve([28, 117], [14, 113], to: [14, 124]),
+    .line(to: [14, 140]), .line(to: [0, 140]))
+
+Revolved(half)
+    .rounded(6, edges: .bottom.and(.circles))
+    .hollow(wall: 1.6, open: .top)
+    .rotated(75)
+    .threaded(core: 14, depth: 1.2, pitch: 3,
+              from: 126, to: 138)
+```
+
+</td>
+</tr>
+<tr>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/wrench"><img src="docs/examples/wrench.png" alt="Wrench"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/wrench">Wrench</a></b><br>sketches joined, then made thick</td>
+<td>
+
+```swift
+let jaw = Circle(d: 23).at(x: -55)
+let ring = Circle(d: 19).at(x: 55)
+let nut = Outline.regular(6, acrossFlats: 10.2)
+
+Rectangle(110, 11)
+    .adding { jaw; ring }
+    .rounded(8)
+    .extruded(h: 4.2, both: true)
+    .adding {
+        jaw.extruded(h: 7, both: true)
+        ring.extruded(h: 7, both: true)
+    }
+    .subtracting {
+        nut.adding { Rectangle(20, 10.2).at(x: -10) }
+            .extruded(h: 9, both: true)
+            .rotated(15).offset(x: -55)
+        nut.extruded(h: 9, both: true).offset(x: 55)
+    }
+```
+
+</td>
+</tr>
+<tr>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/controller"><img src="docs/examples/controller.png" alt="Controller box"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/controller">Controller box</a></b><br>the housing: standard screws and connectors</td>
+<td>
+
+```swift
+let posts = Pattern.corners(62.4, 42.4)
+
+Box(74, 54, 30)
+    .rounded(3, edges: .vertical)
+    .hollow(wall: 2, open: .top)
+    .adding { Cylinder(d: 8.6, h: 30).at(posts) }
+    .subtracting {
+        Hole.insert(.m3).at(posts).offset(z: 30)
+        Hole.clearance(.m5, depth: 2)
+            .at(Pattern.row(2, spacing: 42)).offset(z: 2)
+    }
+    .cut(on: .front, from: .bottom) {
+        USBC.cutout().at(y: 8)
+    }
+    .cut(on: .back, from: .bottom) {
+        JST(.xh, pins: 4).cutout().at(y: 10)
+    }
+```
+
+</td>
+</tr>
+<tr>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/phone-stand"><img src="docs/examples/phone-stand.png" alt="Phone stand"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/phone-stand">Phone stand</a></b><br>drawn on a sloped face</td>
+<td>
+
+```swift
+let front = Plane(at: [0, -16, 1],
+                  facing: [0, -0.906, 0.423])
+let back = Rectangle(70, 95).rounded(12)
+    .at(y: 47.5).extruded(h: 4).placed(on: front)
+
+back
+    .extrude(onFace: .facing(front.normal), h: 15) {
+        Rectangle(70, 4).at(y: -25.5)  // the shelf
+    }
+    .extrude(onFace: .facing(front.up).at(.front), h: 5) {
+        Rectangle(70, 4).at(y: 5.5)  // and its lip
+    }
+    .adding {
+        Rectangle(76, 80).rounded(12)
+            .extruded(h: 6, scale: 0.95)
+        for x in [-17.5, 17.5] {
+            Circle(d: 9).at(x: x, y: 8).extruded(upTo: back)
+        }
+    }
+```
+
+</td>
 </tr>
 </table>
 
