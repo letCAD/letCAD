@@ -40,7 +40,7 @@ targets: [
 ]
 ```
 
-The first build downloads OpenCascade, 1.3 GB. letCAD Studio's [examples](https://github.com/letCAD/Studio/tree/main/Examples) are whole models to start from.
+The first build downloads OpenCascade, about 150 MB. letCAD Studio's [examples](https://github.com/letCAD/Studio/tree/main/Examples) are whole models to start from.
 
 ## What's in it
 
