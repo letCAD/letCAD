@@ -31,21 +31,18 @@ public struct Text: Profile, ProfilePrimitive {
     var islands: [Island] {
         let contours = Text.contours(string, size: size, font: font)
         guard !contours.isEmpty else { return [] }
-        let flat = contours.map(\.points)
-        // how many others each one is inside: even is solid, odd is a hole
-        let inside = flat.indices.map { i in
-            flat.indices.filter { j in j != i && area(flat[j]) > area(flat[i]) && encloses(flat[j], flat[i][0]) }
-        }
-        var islands: [Int: Island] = [:]
-        for i in contours.indices where inside[i].count % 2 == 0 { islands[i] = Island(outer: contours[i], holes: []) }
-        for i in contours.indices where inside[i].count % 2 == 1 {
-            // its letter is the smallest outline around it that is solid
-            guard let parent = inside[i].filter({ inside[$0].count == inside[i].count - 1 }).min(by: { area(flat[$0]) < area(flat[$1]) })
-            else { continue }
-            islands[parent]?.holes.append(contours[i])
-        }
-        return islands.keys.sorted().compactMap { islands[$0] }
+        return nested(contours.map(\.points)).map { Island(outer: contours[$0.outer], holes: $0.holes.map { contours[$0] }) }
     }
+
+    func flatten() -> Flat {
+        Flat(faces: islands.compactMap { island in
+            guard let outer = island.outer.wire(at: 0) else { return nil }
+            let holes = island.holes.compactMap { $0.wire(at: 0) }
+            return holes.isEmpty ? Shape.face(from: outer) : Shape.face(outer: outer, holes: holes)
+        })
+    }
+
+    func contour() -> [Contour] { islands.map { Contour(outer: $0.outer.points, holes: $0.holes.map(\.points)) } }
 
     func tool(depth: Double) -> Shape? {
         let letters = islands.compactMap { island -> Shape? in
@@ -147,12 +144,14 @@ public struct Text: Profile, ProfilePrimitive {
 }
 
 // the area inside a closed outline of straight lines
-private func area(_ p: [SIMD2<Double>]) -> Double {
-    abs(zip(p, p.dropFirst() + p.prefix(1)).map { $0.x * $1.y - $1.x * $0.y }.reduce(0, +)) / 2
+func area(_ p: [SIMD2<Double>]) -> Double {
+    var twice = 0.0
+    for (a, b) in zip(p, p.dropFirst() + p.prefix(1)) { twice += a.x * b.y - b.x * a.y }
+    return abs(twice) / 2
 }
 
 // whether the point is inside the closed outline, by counting crossings
-private func encloses(_ p: [SIMD2<Double>], _ point: SIMD2<Double>) -> Bool {
+func encloses(_ p: [SIMD2<Double>], _ point: SIMD2<Double>) -> Bool {
     var inside = false
     for (a, b) in zip(p, p.dropFirst() + p.prefix(1)) where (a.y > point.y) != (b.y > point.y) {
         if point.x < a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x) { inside.toggle() }

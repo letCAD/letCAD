@@ -1,3 +1,4 @@
+import Foundation
 import OCCTSwift
 
 // MARK: - Hollow
@@ -94,7 +95,7 @@ extension Solid {
             }
             var tools = Rendered()
             for profile in drawn {
-                tools.issues += (profile as? Outline)?.issues ?? []
+                tools.issues += profile.notes
                 guard let local = profile.solid(depth: reach) else {
                     tools.issues.append("\(profile) could not be made")
                     continue
@@ -205,6 +206,13 @@ protocol ProfilePrimitive {
     // made around the origin, x right, y up, from z = -depth to a little above 0
     func tool(depth: Double) -> Shape?
     func preview(depth: Double) -> SketchNode?  // the same, for the instant preview
+    func flatten() -> Flat  // the same drawn flat on z = 0, see Flat
+    func contour() -> [Contour]  // and as straight lines, for the preview of what is made from it
+    var issues: [String] { get }  // what its drawing left out
+}
+
+extension ProfilePrimitive {
+    var issues: [String] { [] }
 }
 
 extension Profile {
@@ -243,6 +251,13 @@ public struct Rectangle: Profile, ProfilePrimitive {
         guard width > 0, height > 0 else { return nil }
         return upright(.box(SIMD3(width, height, depth + SideFrame.margin), .none), depth: depth)
     }
+
+    private var outline: Outline? {
+        let (x, y) = (width / 2, height / 2)
+        return x > 0 && y > 0 ? Outline([SIMD2(-x, -y), SIMD2(x, -y), SIMD2(x, y), SIMD2(-x, y)]) : nil
+    }
+    func flatten() -> Flat { outline?.flatten() ?? Flat() }
+    func contour() -> [Contour] { outline?.contour() ?? [] }
 }
 
 public struct Circle: Profile, ProfilePrimitive {
@@ -258,6 +273,15 @@ public struct Circle: Profile, ProfilePrimitive {
     func preview(depth: Double) -> SketchNode? {
         guard diameter > 0 else { return nil }
         return upright(.cylinder(radius: diameter / 2, height: depth + SideFrame.margin, .none), depth: depth)
+    }
+
+    func flatten() -> Flat { Flat(faces: [Wire.circle(radius: diameter / 2).flatMap { Shape.face(from: $0) }].compactMap { $0 }) }
+    func contour() -> [Contour] { diameter > 0 ? outline.contour() : [] }
+
+    // from the right, counterclockwise, in two halves
+    var outline: Outline {
+        let r = diameter / 2
+        return Outline(from: [r, 0], .arc(through: [0, r], to: [-r, 0]), .arc(through: [0, -r], to: [r, 0]))
     }
 }
 
@@ -281,6 +305,16 @@ public struct Slot: Profile, ProfilePrimitive {
         guard width > 0, length > 0 else { return nil }
         return upright(.slot(length: max(length, width), width: width, height: depth + SideFrame.margin), depth: depth)
     }
+
+    // a circle when it is no longer than wide
+    private var outline: Outline? {
+        guard width > 0, length > 0 else { return nil }
+        let r = width / 2, x = (length - width) / 2
+        guard x > 1e-6 else { return Circle(d: width).outline }
+        return Outline(from: [-x, -r], .line(to: [x, -r]), .arc(through: [x + r, 0], to: [x, r]), .line(to: [-x, r]), .arc(through: [-x - r, 0], to: [-x, -r]))
+    }
+    func flatten() -> Flat { outline?.flatten() ?? Flat() }
+    func contour() -> [Contour] { outline?.contour() ?? [] }
 }
 
 // a profile moved and turned on its side
@@ -297,6 +331,20 @@ public struct PlacedProfile: Profile, ProfilePrimitive {
 
     func preview(depth: Double) -> SketchNode? {
         profile.sketchTool(depth: depth)?.placed(Rigid.translation(SIMD3(x, y, 0)).after(.rotation(SIMD3(0, 0, 1), degrees * .pi / 180)))
+    }
+
+    var issues: [String] { profile.notes }
+
+    func flatten() -> Flat {
+        profile.flat.map { face in
+            let turned = degrees == 0 ? face : face.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
+            return turned?.translated(by: SIMD3(x, y, 0))
+        }
+    }
+
+    func contour() -> [Contour] {
+        let (c, s) = (cos(degrees * .pi / 180), sin(degrees * .pi / 180))
+        return profile.contours.map { $0.map { SIMD2($0.x * c - $0.y * s + x, $0.x * s + $0.y * c + y) } }
     }
 }
 

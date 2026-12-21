@@ -3,39 +3,52 @@ import OCCTSwift
 
 // MARK: - Turning an outline around the Z axis
 
-// An outline turned around the Z axis, like a part made on a lathe. It is drawn as a half section:
+// A sketch turned around the Z axis, like a part made on a lathe. It is drawn as a half section:
 // x is the distance from the axis, y the height.
 //
 //     Revolved(Outline([[0, 0], [12, 0], [12, 3], [8, 6], [8, 40], [0, 40]]))  // a bottle's half section
-//     Revolved(Outline([[20, 0], [24, 0], [24, 4], [20, 4]]), degrees: 90)         // a quarter of a ring
+//     Revolved(Circle(d: 4).at(x: 20), degrees: 90)                                // a quarter of a ring
 public struct Revolved: Solid, Primitive {
     public typealias Body = Never
-    let outline: Outline
+    let profile: any Profile
     let degrees: Double
 
-    public init(_ outline: Outline, degrees: Double = 360) { (self.outline, self.degrees) = (outline, degrees) }
+    public init(_ profile: some Profile, degrees: Double = 360) { (self.profile, self.degrees) = (profile, degrees) }
+    public init(_ outline: Outline, degrees: Double = 360) { (profile, self.degrees) = (outline, degrees) }
 
     private var problem: String? {
         guard degrees > 0 else { return "Revolving by \(degrees)° makes nothing" }
-        guard outline.solved else { return outline.issues.joined(separator: "; ") }
-        guard outline.points.allSatisfy({ $0.x >= -1e-9 }) else { return "A revolved outline must stay on one side of the axis, x ≥ 0" }
+        if let outline = profile as? Outline, !outline.solved { return outline.issues.joined(separator: "; ") }
+        guard profile.contours.allSatisfy({ $0.outer.allSatisfy { $0.x >= -1e-9 } }) else { return "A revolved outline must stay on one side of the axis, x ≥ 0" }
         return nil
     }
 
     func render() -> Rendered {
         if let problem { return Rendered(issues: [problem]) }
-        let face = outline.wire(origin: .zero, u: SIMD3(1, 0, 0), v: SIMD3(0, 0, 1)).flatMap { Shape.face(from: $0) }
-        let turned = degrees >= 360
-            ? face?.revolved(axisOrigin: .zero, axisDirection: SIMD3(0, 0, 1))
-            : face?.revolved(axisOrigin: .zero, axisDirection: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
-        var r = made("\(outline) turned \(degrees)°", turned?.orientedForward())
-        r.issues = outline.issues + r.issues
+        let pieces = profile.flat.faces.map { face -> Shape? in
+            // stood up, so y is the height
+            let face = face.rotated(axis: SIMD3(1, 0, 0), angle: .pi / 2)
+            let turned = degrees >= 360
+                ? face?.revolved(axisOrigin: .zero, axisDirection: SIMD3(0, 0, 1))
+                : face?.revolved(axisOrigin: .zero, axisDirection: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
+            return turned?.orientedForward()
+        }
+        let whole = pieces.isEmpty || pieces.contains { $0 == nil } ? nil : fuse(pieces.compactMap { $0 }).shape
+        var r = made("\(profile) turned \(degrees)°", whole)
+        r.issues = profile.notes + r.issues
         return r
     }
 
     func sketch() -> Sketched {
         if let problem { return Sketched(issues: [problem]) }
-        return Sketched(solids: [.revolved(outline.points, degrees: min(degrees, 360))], issues: outline.issues)
+        let turned = { (points: [SIMD2<Double>]) in SketchNode.revolved(points, degrees: min(degrees, 360)) }
+        // a hole is turned all the way, or a part turn would have a thin skin over its ends
+        let pieces = profile.contours.map { contour -> SketchNode in
+            guard let holes = Sketched.union(contour.holes.map { .revolved($0, degrees: 360) }) else { return turned(contour.outer) }
+            return .subtract(turned(contour.outer), holes)
+        }
+        guard let node = Sketched.union(pieces) else { return Sketched(issues: profile.notes + ["\(profile) turned \(degrees)° could not be made"]) }
+        return Sketched(solids: [node], issues: profile.notes)
     }
 }
 
@@ -89,53 +102,76 @@ public enum Path: Sendable {
 // The outline is drawn across the start of the path, its y as close to up (+Z) as the path allows and its x to the
 // side; on a helix, x points away from the axis.
 //
+//     Swept(Rectangle(4, 1), along: .lines([[0, 0, 0], [40, 0, 0]]))
 //     Swept(Outline([[-2, 0], [2, 0], [2, 1], [-2, 1]]), along: .lines([[0, 0, 0], [40, 0, 0], [40, 30, 0]]))
 //     Swept(.regular(4, acrossFlats: 1.5), along: .helix(radius: 8, pitch: 3, turns: 5))  // a square-wire spring
 public struct Swept: Solid, Primitive {
     public typealias Body = Never
-    let outline: Outline
+    let profile: any Profile
     let path: Path
 
-    public init(_ outline: Outline, along path: Path) { (self.outline, self.path) = (outline, path) }
-    public init(_ circle: Circle, along path: Path) {
-        let r = circle.diameter / 2
-        self.init(Outline(from: [r, 0], .arc(through: [0, r], to: [-r, 0]), .arc(through: [0, -r], to: [r, 0])), along: path)
-    }
+    public init(_ outline: Outline, along path: Path) { (profile, self.path) = (outline, path) }
+    public init(_ circle: Circle, along path: Path) { self.init(circle.outline, along: path) }
+    // any other sketch, holes included: a tube is `Swept(Circle(d: 8).subtracting { Circle(d: 6) }, along: …)`
+    public init(_ profile: some Profile, along path: Path) { (self.profile, self.path) = (profile, path) }
 
     // the plane the outline is drawn in, at the start of the path
-    private var frame: (origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>)? {
+    private var frame: (origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>, t: SIMD3<Double>)? {
         guard let start = path.points.first, let t = path.startDirection else { return nil }
         let reference: SIMD3<Double> = abs(t.z) > 0.999 ? SIMD3(0, 1, 0) : SIMD3(0, 0, 1)
         let up = reference - t * (reference * t).sum()
         let v = up / length(up)
         let u = SIMD3(t.y * v.z - t.z * v.y, t.z * v.x - t.x * v.z, t.x * v.y - t.y * v.x)
-        return (start, u, v)
+        return (start, u, v, t)
     }
 
     func render() -> Rendered {
-        let what = "\(outline) swept along \(path.points.count) points"
-        guard let frame, let spine = path.wire, let section = outline.wire(origin: frame.origin, u: frame.u, v: frame.v) else {
-            return Rendered(issues: ["\(what) could not be made"])
+        let what = "\(profile) swept along \(path.points.count) points"
+        let failed = Rendered(issues: profile.notes + ["\(what) could not be made"])
+        guard let frame, let spine = path.wire else { return failed }
+        // drawn in the plane across the start; an outline draws itself there
+        let across = Rigid(x: SIMD3(frame.u.x, frame.v.x, -frame.t.x), y: SIMD3(frame.u.y, frame.v.y, -frame.t.y), z: SIMD3(frame.u.z, frame.v.z, -frame.t.z), t: frame.origin)
+        let sections: [(outer: Wire, holes: [Wire])]
+        if let outline = profile as? Outline {
+            guard let wire = outline.wire(origin: frame.origin, u: frame.u, v: frame.v) else { return failed }
+            sections = [(wire, [])]
+        } else {
+            sections = profile.flat.map { $0.moved(by: across) }.islands
         }
+        guard !sections.isEmpty else { return failed }
+
         // the first that gives one clean solid: OpenCascade can fold a sweep over itself at a tight corner
         let modes: [PipeSweepMode] = if case .helix = path { [.frenet, .correctedFrenet] } else { [.correctedFrenet, .frenet] }
-        for mode in modes {
-            for transition in [PipeTransitionMode.rightCorner, .roundCorner, .transformed] {
-                guard let done = Shape.pipeShell(spine: spine, profile: section, mode: mode, transition: transition)?.orientedForward(),
-                      done.isValid, done.solidCount == 1, (done.volume ?? 0) > 0 else { continue }
-                return Rendered(solids: [done])
-            }
+        func sweep(_ section: Wire, _ mode: PipeSweepMode, _ transition: PipeTransitionMode) -> Shape? {
+            guard let done = Shape.pipeShell(spine: spine, profile: section, mode: mode, transition: transition)?.orientedForward(),
+                  done.isValid, done.solidCount == 1, (done.volume ?? 0) > 0 else { return nil }
+            return done
         }
-        return Rendered(issues: ["\(what) could not be made"])
+        func piece(_ section: (outer: Wire, holes: [Wire])) -> Shape? {
+            for mode in modes {
+                for transition in [PipeTransitionMode.rightCorner, .roundCorner, .transformed] {
+                    let tools = section.holes.map { sweep($0, mode, transition) }
+                    guard let solid = sweep(section.outer, mode, transition), !tools.contains(where: { $0 == nil }) else { continue }
+                    let done = tools.reduce(solid as Shape?) { all, tool in all.flatMap { a in tool.flatMap { a - $0 } } }
+                    if let done { return done }
+                }
+            }
+            return nil
+        }
+        let pieces = sections.map(piece)
+        guard !pieces.contains(where: { $0 == nil }) else { return failed }
+        var r = Rendered(solids: pieces.compactMap { $0 }, issues: profile.notes)
+        _ = r.fused()
+        return r
     }
 
     // the preview can't sweep yet: it shows the mesh of the last build in the box around the path
     func sketch() -> Sketched {
-        let reach = outline.points.map { length(SIMD3($0.x, $0.y, 0)) }.max() ?? 0
+        let reach = profile.contours.flatMap(\.outer).map { length(SIMD3($0.x, $0.y, 0)) }.max() ?? 0
         let p = path.points
         guard let first = p.first else { return Sketched(issues: ["Swept could not be made"]) }
         let e = p.reduce(Extent(min: first, max: first)) { Extent(min: pointwiseMin($0.min, $1), max: pointwiseMax($0.max, $1)) }
         let pad = SIMD3(repeating: reach)
-        return Sketched(solids: [.opaque(Extent(min: e.min - pad, max: e.max + pad))], issues: ["A swept outline is shown from the last build"])
+        return Sketched(solids: [.opaque(Extent(min: e.min - pad, max: e.max + pad))], issues: profile.notes + ["A swept outline is shown from the last build"])
     }
 }
