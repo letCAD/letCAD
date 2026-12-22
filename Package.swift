@@ -19,6 +19,6 @@ let package = Package(
         // standard parts with their real sizes: screws, nuts, inserts, holes, bearings, extrusion, connectors
         .target(name: "LetCADParts", dependencies: ["LetCAD"]),
         .testTarget(name: "LetCADTests", dependencies: ["LetCAD", .product(name: "OCCTSwift", package: "OCCTSwift")]),
-        .testTarget(name: "LetCADPartsTests", dependencies: ["LetCADParts", "LetCAD"]),
+        .testTarget(name: "LetCADPartsTests", dependencies: ["LetCADParts", "LetCAD", .product(name: "OCCTSwift", package: "OCCTSwift")]),
     ]
 )
