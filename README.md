@@ -12,7 +12,7 @@
 ![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-f2b400)
 [![MIT](https://img.shields.io/badge/licence-MIT-4c9a5b)](LICENSE)
 
-<img src="docs/two-way.gif" width="900" alt="A battery case in letCAD Studio: a slider moves and the number in the Swift code changes, then the number is changed in the code and the model follows">
+<img src="docs/screenshot.png" width="900" alt="A wrench made with letCAD, open in letCAD Studio beside its code">
 
 </div>
 
@@ -40,7 +40,7 @@ struct Case: Solid {
 var split = 0.7  // 0.3...0.9
 ```
 
-That comment makes the slider above, in [letCAD Studio](https://github.com/letCAD/Studio). Let go of it and the new number is in your Swift file, ready to commit. Click the number in the code instead, and the slider and the model follow.
+That comment makes a slider in [letCAD Studio](https://github.com/letCAD/Studio). Let go of it and the new number is in your Swift file, ready to commit. Click the number in the code instead, and the slider and the model follow.
 
 ### You see it while you drag
 
@@ -74,11 +74,6 @@ letCAD builds with [OpenCascade](https://github.com/SecondMouseAU/OCCTSwift), a 
 
 ### Models that check themselves
 
-<table>
-<tr>
-<td align="center" width="42%"><img src="docs/checks.png" alt="Studio's list of requirements: the thinnest wall is not met, the cap is 0.79 mm thick"></td>
-<td>
-
 ```swift
 // requirement: wall(cup, cap)
 let thinnestWall = 1.0
@@ -86,10 +81,6 @@ let thinnestWall = 1.0
 // requirement: gap(battery / cap)
 let batteryRoom = 0.4
 ```
-
-</td>
-</tr>
-</table>
 
 Write what the design must meet next to the design. Studio measures it on the exact solids, along with every pair of parts that overlaps or sits too close. An overlap or a missed requirement fails `c2c build`, Studio's command line, so CI catches it too.
 
@@ -296,7 +287,7 @@ Add the product `LetCAD`, or `LetCADParts` for the standard parts too. It needs 
 
 ## See it live
 
-[letCAD Studio](https://github.com/letCAD/Studio), pictured at the top, shows your model beside its code, with a slider for every size you mark. Its [examples](https://github.com/letCAD/Studio/tree/main/Examples), pictured above, are a good place to start.
+[letCAD Studio](https://github.com/letCAD/Studio), in the screenshot, shows your model beside its code, with a slider for every size you mark. Its [examples](https://github.com/letCAD/Studio/tree/main/Examples), pictured above, are a good place to start.
 
 ## Learn more
 
