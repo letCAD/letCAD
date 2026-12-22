@@ -210,6 +210,11 @@ extension Outline {
             return SIMD2(corner * cos(a), corner * sin(a))
         })
     }
+
+    // for a `let sides = 6`, which is a Double
+    @_disfavoredOverload public static func regular(_ sides: Double, acrossFlats width: Double) -> Outline {
+        regular(Int(sides.rounded()), acrossFlats: width)
+    }
 }
 
 // MARK: - Solids from outlines

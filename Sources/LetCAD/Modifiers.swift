@@ -53,6 +53,11 @@ extension Solid {
             for i in 0..<max(count, 0) { self.rotated(step * Double(i), around: axis) }
         }
     }
+
+    // for a `let count = 6`, which is a Double; the nearest whole number
+    @_disfavoredOverload public func repeated(_ count: Double, around axis: Axis = .z, over degrees: Double = 360) -> Group {
+        repeated(Int(count.rounded()), around: axis, over: degrees)
+    }
 }
 
 // MARK: - Booleans

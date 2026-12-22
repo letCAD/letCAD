@@ -2,6 +2,8 @@
 
 Everything is in mm, Z is up, and the front is the side facing -Y. Back to the [README](../README.md).
 
+**Whole numbers are sizes.** In a file that imports LetCAD, `let side = 34` is the same as `let side = 34.0`: a `Double`, and `35 / 2` is 17.5, not Swift's 17. Loops still count in `Int`, so `for i in 0..<count` works whichever way `count` was written, and a count can be used with a size: `.offset(x: i * side)`. Where Swift itself wants an `Int`, such as an index, write `let count: Int = 6`. To have Swift's own rule back in a file, add `private typealias IntegerLiteralType = Int` to it.
+
 ## LetCAD: solids
 
 - **Building blocks** `Box`, `Cylinder`, `Cone` and `Sphere` are centred on the Z axis and stand on z = 0 (the sphere is centred on the origin). `d:` gives a diameter and `r:` a radius, like `Cylinder(d: 33.3, h: 59.4)`.

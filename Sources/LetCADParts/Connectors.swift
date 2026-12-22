@@ -46,6 +46,8 @@ public struct JST: Sendable {
     public var pins: Int
 
     public init(_ series: Series, pins: Int) { (self.series, self.pins) = (series, pins) }
+    // for a `let pins = 4`, which is a Double
+    @_disfavoredOverload public init(_ series: Series, pins: Double) { self.init(series, pins: Int(pins.rounded())) }
 
     // the body's width across the pins, depth, and height above the board: B2B-PH-K is 2n + 1.9 by 4.5,
     // 6 high; B2B-XH-A is 2.5n + 2.4 by 5.75, 7 high
