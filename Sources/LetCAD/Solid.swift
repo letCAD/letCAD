@@ -44,6 +44,12 @@ func render(_ solid: any Solid) -> Rendered {
     return r.painted(by: solid)
 }
 
+// what a `build` was asked for
+enum Building {
+    @TaskLocal static var isDraft = false
+    @TaskLocal static var only: Set<String>?
+}
+
 // the struct's name, `Tray` for a `Tray<Cube>` too
 func typeName(of solid: any Solid) -> String {
     String(describing: type(of: solid)).split(separator: "<").first.map(String.init) ?? "part"
@@ -116,9 +122,11 @@ extension Optional: Primitive where Wrapped: Solid {
 }
 
 extension Solid {
-    // Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong
-    public func build() -> Built {
-        let r = LetCAD.render(self)
+    // Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong.
+    // A draft leaves out threads, the slowest step, for a quick look. `only` leaves out the solids of an assembly that
+    // make none of the parts named
+    public func build(draft: Bool = false, only: Set<String>? = nil) -> Built {
+        let r = Building.$isDraft.withValue(draft) { Building.$only.withValue(only) { LetCAD.render(self) } }
         var built = Built(parts: r.parts, issues: r.issues)
         if !r.solids.isEmpty {
             let (body, issues) = fuse(r.solids)

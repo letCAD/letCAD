@@ -11,7 +11,7 @@ extension Solid {
         let thread = Thread(radius: radius, depth: depth, pitch: pitch, crest: crest, low: low, high: high)
         return Modified(self, { input in
             var r = input
-            guard let core = r.fused() else { return r }
+            guard !Building.isDraft, let core = r.fused() else { return r }
             switch thread.joined(to: core) {
             case .success(let done): r.solids = [done]
             case .failure(let failed): r.issues.append("The thread failed, left smooth. \(failed.tries)")
