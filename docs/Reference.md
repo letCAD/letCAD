@@ -84,4 +84,4 @@ SocketHeadScrew(.m3, length: 16).at(Pattern.corners(50, 30)).offset(z: 12 - 3).g
 | Extrusion | `Extrusion(.p2020 / .p2040 / .p2060 / .p2080, length:)`, slot 6, M5 bore |
 | Connectors | `USBC.cutout()`, `.plugCutout()`, `.receptacle()`; `JST(.ph / .xh, pins:)` with `cutout()` and `header` |
 
-Screws and holes start at z = 0, the surface they go into, and go down. A size a standard doesn't have, like an M2 button head, builds nothing and says so in the notes. A slider can choose the size: `// code2cad: 3, 4, 5 Screws: Size` over `var size = 3`, then `Metric(size)`. `import LetCADParts` brings LetCAD with it.
+Screws and holes start at z = 0, the surface they go into, and go down. A size a standard doesn't have, like an M2 button head, builds nothing and says so in the notes. A slider can choose the size: `var size = 3  // 3, 4, 5`, then `Metric(size)`. `import LetCADParts` brings LetCAD with it.

@@ -2,7 +2,7 @@
 //
 //     Metric.m3.clearance()   // 3.4, the normal clearance hole of ISO 273
 //     Metric.m3.tapDrill      // 2.5
-//     Metric(screwSize)       // the nearest size, so a `code2cad: 2.5, 3, 4, 5` slider can choose it
+//     Metric(screwSize)       // the nearest size, so a `// 2.5, 3, 4, 5` slider can choose it
 //
 // Every part and hole in this library takes one of these, so a screw, its nut and its hole always agree.
 public enum Metric: Double, Sendable, CaseIterable, Comparable, CustomStringConvertible {
