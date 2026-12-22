@@ -3,8 +3,8 @@ import OCCTSwift
 import Testing
 import LetCAD
 
-// The box with a lid from letCAD Studio's Examples/box, written twice: once with OCCTSwift alone, and once with LetCAD.
-// Both must give the same solids. Studio's README quotes the size of each, so keep the two halves in step.
+// A box with a lid, like letCAD Studio's Examples/box, written twice: once with OCCTSwift alone, and once with LetCAD.
+// Both must give the same solids. Studio's guide quotes the size of each, so keep the two halves in step.
 
 // MARK: LetCAD
 
@@ -35,7 +35,7 @@ private struct LetCADLid: Solid {
     }
 }
 
-// MARK: OCCTSwift alone, the same model as Examples/box without that example's helpers
+// MARK: OCCTSwift alone, the same model
 
 private struct RawBox {
     var width = 60.0, depth = 40.0, height = 30.0, wall = 2.0, corner = 3.0

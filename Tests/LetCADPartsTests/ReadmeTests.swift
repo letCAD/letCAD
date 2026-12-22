@@ -10,7 +10,7 @@ private struct Case: Solid {
             .rounded(3, edges: .vertical)
             .hollow(wall: 2, open: .top)
             .cut(on: .front, from: .bottom) { USBC.cutout().at(y: 8) }
-            .subtracting { Hole.clearance(.m3, depth: 2).at(Pattern.corners(44, 24)).up(2) }
+            .subtracting { Hole.clearance(.m3, depth: 2).at(Pattern.corners(44, 24)).offset(z: 2) }
     }
 }
 
