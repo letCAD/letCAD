@@ -40,7 +40,7 @@ struct Case: Solid {
 
 ## Examples
 
-From two lines to a whole part. Click a picture for the full model, with a slider for each size.
+From two lines to a whole part. Click a picture for the full model, with sliders.
 
 <table>
 <tr>
@@ -48,8 +48,8 @@ From two lines to a whole part. Click a picture for the full model, with a slide
 <td>
 
 ```swift
-Box(34)
-    .rounded(7)
+Box(60)
+    .rounded(8)
 ```
 
 </td>
