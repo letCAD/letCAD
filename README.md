@@ -16,6 +16,8 @@
 
 </div>
 
+> **Early days.** letCAD runs on the Mac only, and its syntax may still change.
+
 ```swift
 import LetCADParts
 
