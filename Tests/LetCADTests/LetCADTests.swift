@@ -192,8 +192,17 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     private struct Plain: Solid {
         var body: some Solid { Box(5) }
     }
-    private struct Old: Solid {
-        var color = "#5b8ec4"  // a String, as models had before: not this colour, and no error
+    // a String, as Swift reads a color without a type
+    private struct Short: Solid {
+        let color = "#f2b500"
+        var body: some Solid { Box(5) }
+    }
+    private struct ShortVar: Solid {
+        var color = "#5b8ec4"
+        var body: some Solid { Box(5) }
+    }
+    private struct Other: Solid {
+        var color = 5.0  // something else called color: left alone
         var body: some Solid { Box(5) }
     }
     private struct Kit: Solid {
@@ -217,7 +226,10 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     @Test func aPartTakesTheColorOfItsStruct() throws {
         #expect(Plain().color == .automatic)
         #expect(colors(Plain().part("plain")) == [:])
-        #expect(colors(Old().part("old")) == [:])
+        #expect(colors(Other().part("other")) == [:])
+        #expect(colors(Short().part("short")) == ["short": 0xf2b500])
+        #expect(colors(ShortVar(color: "#00ff00").part("short")) == ["short": 0x00ff00])
+        #expect(ShortVar(color: "blue").part("short").build().issues == ["ShortVar: its colour is not written \"#rrggbb\", like \"#e8994a\""])
         #expect(colors(Lid()) == ["body": 0xe8994a])
         #expect(colors(Lid().rounded(1, edges: .bottom).offset(z: 3).part("lid")) == ["lid": 0xe8994a])
         #expect(colors(Lid(color: "#00ff00").part("lid")) == ["lid": 0x00ff00])  // a value of one lid, not of the struct

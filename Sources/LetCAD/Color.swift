@@ -4,10 +4,11 @@ import OCCTSwift
 // unless its struct says otherwise:
 //
 //     struct Lid: Solid {
-//         var color: Color = "#e8994a"
+//         let color = "#e8994a"
 //         var body: some Solid { Box(60, 40, 3) }
 //     }
 //
+// Without a type that is a String, which works as well as a `Color`.
 // It is OCCTSwift's own `Color`, so the name means the same whether a file imports LetCAD, OCCTSwift or both, and
 // `.red`, `.gray` and `Color(red255: 232, green255: 153, blue255: 74)` work too.
 public typealias Color = OCCTSwift.Color
@@ -34,6 +35,19 @@ extension Color: @retroactive ExpressibleByStringLiteral {
     }
 
     var isUnreadable: Bool { alpha < 0 }
+}
+
+// What a struct's `color` can be: a `Color`, or the text of one, which is what Swift makes of `let color = "#e8994a"`
+public protocol SolidColor {
+    var asColor: Color { get }
+}
+
+extension Color: SolidColor {
+    public var asColor: Color { self }
+}
+
+extension String: SolidColor {
+    public var asColor: Color { Color(stringLiteral: self) }
 }
 
 extension Solid {
@@ -75,8 +89,8 @@ extension Color {
 extension Rendered {
     func painted(by solid: any Solid) -> Rendered {
         var r = self
-        if let issue = solid.color.issue(of: solid) { r.issues.append(issue) }
-        guard let paint = solid.color.paint(of: solid) else { return r }
+        if let issue = solid.color.asColor.issue(of: solid) { r.issues.append(issue) }
+        guard let paint = solid.color.asColor.paint(of: solid) else { return r }
         if !r.solids.isEmpty { r.paint = paint }
         for i in r.parts.indices where !r.parts[i].ghost && r.parts[i].color == nil { r.parts[i].color = paint.rgb }
         return r
@@ -87,8 +101,8 @@ extension Rendered {
 extension Sketched {
     func painted(by solid: any Solid) -> Sketched {
         var s = self
-        if let issue = solid.color.issue(of: solid) { s.issues.append(issue) }
-        guard let paint = solid.color.paint(of: solid) else { return s }
+        if let issue = solid.color.asColor.issue(of: solid) { s.issues.append(issue) }
+        guard let paint = solid.color.asColor.paint(of: solid) else { return s }
         if !s.solids.isEmpty { s.paint = paint }
         for i in s.parts.indices where !s.parts[i].ghost && s.parts[i].paint == nil { s.parts[i].paint = paint }
         return s

@@ -15,8 +15,9 @@ import OCCTSwift
 // Everything is in mm, Z is up, and the front is the side facing -Y.
 public protocol Solid {
     associatedtype Body: Solid
+    associatedtype ColorValue: SolidColor = Color
     @SolidBuilder var body: Body { get }
-    var color: Color { get }  // what it is shown in, `.automatic` unless the struct gives one, see Color
+    var color: ColorValue { get }  // what it is shown in, `.automatic` unless the struct gives one, see Color
 }
 
 // The building blocks have no body: they make their geometry directly

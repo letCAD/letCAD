@@ -5,8 +5,8 @@ import Testing
 // the volumes, in mm³, are the ones letCAD Studio's examples have, whose sizes are a little less round.
 private enum Gallery {
     @SolidBuilder static var cube: some Solid {
-        Box(34)
-            .rounded(7)
+        Box(60)
+            .rounded(8)
     }
 
     @SolidBuilder static var lsh20: some Solid {
@@ -116,7 +116,7 @@ private enum Gallery {
 
     static var all: [(name: String, volume: Double?, expected: Double)] {
         [
-            ("cube", cube.volume, 36110),
+            ("cube", cube.volume, 206798),
             ("lsh20", lsh20.volume, 11113),
             ("pen-cup", penCup.volume, 59250),
             ("bottle", bottle.volume, 39193),
