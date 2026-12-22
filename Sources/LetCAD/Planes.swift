@@ -76,32 +76,37 @@ public struct Faces: Sendable {
     }
 
     let choose: @Sendable ([Face]) -> [Bool]
+    let needs: FaceNeeds  // what the instant preview can leave out for this rule
 
-    init(choosing choose: @escaping @Sendable ([Face]) -> [Bool]) { self.choose = choose }
-    public init(_ test: @escaping @Sendable (Face) -> Bool) { choose = { $0.map(test) } }
+    init(needs: FaceNeeds = FaceNeeds(), choosing choose: @escaping @Sendable ([Face]) -> [Bool]) { (self.choose, self.needs) = (choose, needs) }
+    init(needs: FaceNeeds, _ test: @escaping @Sendable (Face) -> Bool) { self.init(needs: needs, choosing: { $0.map(test) }) }
+    public init(_ test: @escaping @Sendable (Face) -> Bool) { self.init(needs: FaceNeeds(), test) }
+
+    // a rule that only asks which way the face looks
+    private init(looking test: @escaping @Sendable (SIMD3<Double>) -> Bool) { self.init(needs: FaceNeeds(normal: test, box: false)) { test($0.normal) } }
 
     // facing exactly this way, wherever they are
     public static func facing(_ direction: SIMD3<Double>) -> Faces {
-        Faces { (($0.normal * direction).sum() / max(length(direction), 1e-9)) > 1 - 1e-6 }
+        Faces(looking: { (($0 * direction).sum() / max(length(direction), 1e-9)) > 1 - 1e-6 })
     }
     public static func facing(_ side: Side) -> Faces { facing(side.normal) }
 
     // lying in that side of the solid's bounding box, as `cut(on:)` draws on
-    public static func on(_ side: Side) -> Faces { Faces { $0.onBox.contains(side) } }
+    public static func on(_ side: Side) -> Faces { Faces(needs: FaceNeeds(normal: { ($0 * side.normal).sum() > 1 - 1e-3 })) { $0.onBox.contains(side) } }
 
     // neither upright nor level
-    public static let sloped = Faces { abs($0.normal.z) > 1e-6 && abs($0.normal.z) < 1 - 1e-6 }
+    public static let sloped = Faces(looking: { abs($0.z) > 1e-6 && abs($0.z) < 1 - 1e-6 })
 
     // on the surface of a solid marked `.tagged(name)`
-    public static func of(_ tag: String) -> Faces { Faces { $0.tags.contains(tag) } }
+    public static func of(_ tag: String) -> Faces { Faces(needs: FaceNeeds(box: false, tags: [tag])) { $0.tags.contains(tag) } }
 
     public func and(_ other: Faces) -> Faces {
-        Faces(choosing: { faces in zip(choose(faces), other.choose(faces)).map { $0 && $1 } })
+        Faces(needs: needs.and(other.needs), choosing: { faces in zip(choose(faces), other.choose(faces)).map { $0 && $1 } })
     }
 
     // of the faces this rule takes, those furthest that way
     public func at(_ side: Side) -> Faces {
-        Faces(choosing: { faces in
+        Faces(needs: needs, choosing: { faces in
             let taken = choose(faces)
             let reach = faces.map { ($0.center * side.normal).sum() }
             guard let most = zip(reach, taken).filter(\.1).map(\.0).max() else { return taken }
@@ -142,27 +147,47 @@ extension Solid {
     // wall of a hollow by default
     public func cut(onFace rule: Faces, depth: Depth = .wall, @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let drawn = profiles(), step = "Cutting into a face"
-        return onFace(rule, step) { r, plane in
-            let through = r.bounds.map { length($0.size) + SideFrame.margin } ?? 0
-            let reach: Double = switch depth {
+        func reach(_ bounds: Extent?, _ wall: Double?) -> Double {
+            let through = bounds.map { length($0.size) + SideFrame.margin } ?? 0
+            return switch depth {
             case .mm(let d): d
             case .all: through
-            case .wall: r.wall.map { $0 + 1 } ?? through
+            case .wall: wall.map { $0 + 1 } ?? through
             }
-            let tool = Rendered.fusing(drawn, step) { $0.solid(depth: reach)?.moved(by: plane.rigid) }
+        }
+        return onFace(rule, step, { r, plane in
+            let deep = reach(r.bounds, r.wall)
+            let tool = Rendered.fusing(drawn, step) { $0.solid(depth: deep)?.moved(by: plane.rigid) }
             r.issues += tool.issues
             if !tool.solids.isEmpty { r = boolean(r, Group(tool.solids), step, mustShrink: true) { $0 - $1 } }
-        }
+        }, preview: { r, base, plane in
+            var deep = reach(r.bounds, r.wall)
+            // as deep as the solid is thick: a little further, or a skin without thickness would be drawn over the hole's end
+            if case .mm = depth, let tree = BlockTree(base) {
+                let points = drawn.flatMap(\.contours).flatMap { c in [c.outer.reduce(.zero, +) / Double(max(c.outer.count, 1))] + c.outer }
+                let past = { (more: Double) in Plane(at: plane.origin - plane.normal * (deep + more), facing: plane.normal, up: plane.up) }
+                if [0.01, SideFrame.margin].allSatisfy({ tree.isEmpty(on: past($0), at: points) }) { deep += SideFrame.margin }
+            }
+            let tool = Sketched.union(drawn.compactMap { $0.sketchTool(depth: deep)?.placed(plane.rigid) })
+            r.issues += drawn.flatMap(\.notes)
+            if let tool { r.solids = [.subtract(base, tool)] }
+        })
     }
 
     // Raises the profiles from one flat face, sloped or not, from its middle and straight out of it
     public func extrude(onFace rule: Faces, h height: Double, twist: Double = 0, scale: Double = 1,
                         @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let raised = Group(profiles().map { Extruded(any: $0, height, twist, scale, false) }), step = "Raising from a face"
-        return onFace(rule, step) { r, plane in r = raise(r, raised.placed(on: plane), step) }
+        return onFace(rule, step, { r, plane in r = raise(r, raised.placed(on: plane), step) }, preview: { r, base, plane in
+            let up = sketched(raised).placed(plane.rigid)
+            r.issues += up.issues
+            if let up = Sketched.union(up.solids) { r.solids = [.union([base, up])] }
+        })
     }
 
-    private func onFace(_ rule: Faces, _ step: String, _ change: @escaping (inout Rendered, Plane) -> Void) -> Modified {
+    // `preview` gets the solid as one node too
+    private func onFace(_ rule: Faces, _ step: String, _ change: @escaping (inout Rendered, Plane) -> Void,
+                        preview: @escaping (inout Sketched, SketchNode, Plane) -> Void) -> Modified {
         Modified(self, { input in
             var r = input
             guard let shape = r.fused() else { return r }
@@ -175,7 +200,13 @@ extension Solid {
             return r
         }, preview: { input in
             var r = input
-            r.issues.append("\(step) is not in the instant preview")
+            guard let base = r.fused() else { return r }
+            if let plane = rule.pick(in: r, base) {
+                preview(&r, base, plane)
+            } else {
+                r.issues.append("\(step) is not in the instant preview: it can't tell yet which face it is")
+                r.unsure = true
+            }
             return r
         })
     }

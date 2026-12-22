@@ -20,6 +20,7 @@ extension Solid {
         }, preview: { input in
             var r = input
             r.issues.append("The thread is not in the instant preview")
+            r.unsure = true
             return r
         })
     }

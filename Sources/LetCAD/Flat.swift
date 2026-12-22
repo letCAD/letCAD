@@ -46,7 +46,10 @@ struct Flat {
     }
 
     // the same as straight lines, for the instant preview
-    var contours: [Contour] { islands.map { Contour(outer: $0.outer.flatPoints, holes: $0.holes.map(\.flatPoints)) } }
+    var contours: [Contour] { islands.map { island in
+        let outer = island.outer.flatLines, holes = island.holes.map(\.flatLines)
+        return Contour(outer: outer.points, holes: holes.map(\.points), curved: [outer.curved] + holes.map(\.curved))
+    } }
 
     func map(_ change: (Shape) -> Shape?) -> Flat {
         Flat(faces: faces.compactMap(change), issues: issues)
@@ -57,16 +60,17 @@ struct Flat {
 struct Contour {
     var outer: [SIMD2<Double>]
     var holes: [[SIMD2<Double>]] = []
+    var curved: [Set<Int>]  // the lines that stand for a curve: of the outside, then of each hole. Line 0 goes from point 0 to 1
 
     func map(_ change: (SIMD2<Double>) -> SIMD2<Double>) -> Contour {
-        Contour(outer: outer.map(change), holes: holes.map { $0.map(change) })
+        Contour(outer: outer.map(change), holes: holes.map { $0.map(change) }, curved: curved)
     }
 
     // stood up on z = 0 like `Extruded`
     func upright(height: Double, twist: Double = 0, scale: Double = 1) -> SketchNode {
-        func block(_ points: [SIMD2<Double>], _ below: Double) -> SketchNode {
+        func block(_ points: [SIMD2<Double>], _ curved: Set<Int>, _ below: Double) -> SketchNode {
             guard twist != 0 || scale != 1 else {
-                return .extruded(points, height: height + 2 * below).placed(.translation(SIMD3(0, 0, -below)))
+                return .extruded(points, height: height + 2 * below, curved: curved).placed(.translation(SIMD3(0, 0, -below)))
             }
             // the same twist and narrowing, carried on a little below and above
             let size = { (z: Double) in 1 + (scale - 1) * z / height }
@@ -75,11 +79,11 @@ struct Contour {
             return SketchNode.twisted(from, height: height + 2 * below, degrees: twist * (height + 2 * below) / height, scale: size(height + below) / first)
                 .placed(.translation(SIMD3(0, 0, -below)))
         }
-        let solid = block(outer, 0)
+        let solid = block(outer, curved[0], 0)
         guard !holes.isEmpty else { return solid }
         // the holes go past both ends, or a thin skin would be drawn over them
         let past = min(1, height * min(scale, 1) / 2)
-        return .subtract(solid, Sketched.union(holes.map { block($0, past) })!)
+        return .subtract(solid, Sketched.union(zip(holes, curved.dropFirst()).map { block($0, $1, past) })!)
     }
 }
 
@@ -116,8 +120,11 @@ private func fewer(_ points: [SIMD2<Double>], _ tolerance: Double) -> [SIMD2<Dou
 
 extension Wire {
     // points along it, in order, its corners included; x and y only
-    var flatPoints: [SIMD2<Double>] {
-        var list: [SIMD2<Double>] = []
+    var flatPoints: [SIMD2<Double>] { flatLines.points }
+
+    // the same, and which of the lines between them stand for a curve
+    var flatLines: (points: [SIMD2<Double>], curved: Set<Int>) {
+        var list: [SIMD2<Double>] = [], curved: Set<Int> = []
         var pieces = (0..<orderedEdgeCount).compactMap { orderedEdgePoints(at: $0) }.map { $0.map { SIMD2($0.x, $0.y) } }.filter { $0.count > 1 }
         func apart(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double { ((a - b) * (a - b)).sum() }
         // an edge can come the other way round: the first one is turned to end where the second begins
@@ -127,12 +134,14 @@ extension Wire {
             if starts < ends { pieces[0].reverse() }
         }
         let tolerance = max(0.02, bounds.map { LetCAD.length($0.max - $0.min) / 5000 } ?? 0)
-        for piece in pieces.map({ fewer($0, tolerance) }) {
+        for (piece, isCurve) in pieces.map({ (fewer($0, tolerance), $0.count > 2) }) {  // a straight edge has its two ends only
             let next = list.last.map { apart($0, piece.first!) > apart($0, piece.last!) } == true ? piece.reversed() : piece
+            let first = max(list.count - 1, 0)
             list += list.isEmpty ? next[...] : next.dropFirst()
+            if isCurve { curved.formUnion(first..<list.count - 1) }
         }
         if let first = list.first, let last = list.last, list.count > 1, apart(first, last) < 1e-12 { list.removeLast() }
-        return list
+        return (list, curved)
     }
 }
 

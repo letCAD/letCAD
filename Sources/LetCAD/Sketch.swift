@@ -39,12 +39,20 @@ struct SketchPart {
     var node: SketchNode
 }
 
+// a solid marked with `tagged`, where it is now
+struct SketchTag {
+    var name: String
+    var node: SketchNode
+}
+
 struct Sketched {
     var solids: [SketchNode] = []
     var parts: [SketchPart] = []
     var issues: [String] = []  // what the preview shows differently from the exact model
     var wall: Double? = nil
     var paint: Paint? = nil  // like `Rendered.paint`
+    var tags: [SketchTag] = []  // like `Rendered.tags`
+    var unsure = false  // a step was left out or drawn roughly, so its flat faces may not be where they will be, see FlatFaces
 
     mutating func merge(_ other: Sketched) {
         solids += other.solids
@@ -52,6 +60,8 @@ struct Sketched {
         issues += other.issues
         wall = wall ?? other.wall
         paint = paint ?? other.paint
+        tags += other.tags
+        unsure = unsure || other.unsure
     }
 
     // the named parts, and the solids that are in none as "body"
@@ -74,6 +84,7 @@ struct Sketched {
         var out = self
         out.solids = solids.map { $0.placed(m) }
         out.parts = parts.map { var p = $0; p.node = p.node.placed(m); return p }
+        out.tags = tags.map { SketchTag(name: $0.name, node: $0.node.placed(m)) }
         return out
     }
 
@@ -92,6 +103,8 @@ func sketchBoolean(_ base: Sketched, _ tool: any Solid, _ make: (SketchNode, Ske
     var result = base
     var other = sketched(tool)
     result.issues += other.issues
+    result.tags += other.tags
+    result.unsure = result.unsure || other.unsure
     guard let o = other.fused(), let b = result.fused() else { return result }
     result.solids = [make(b, o)]
     return result
@@ -115,11 +128,11 @@ indirect enum SketchNode {
     case cone(bottom: Double, top: Double, height: Double)  // radii
     case sphere(radius: Double)
     case slot(length: Double, width: Double, height: Double)  // a stadium, `length` along X, made upright like a box
-    case extruded([SIMD2<Double>], height: Double)  // a closed outline of straight lines
+    case extruded([SIMD2<Double>], height: Double, curved: Set<Int>)  // a closed outline of straight lines; `curved` are the ones that stand for a curve
     case twisted([SIMD2<Double>], height: Double, degrees: Double, scale: Double)  // the same, turned and scaled evenly on the way up
     case loft([(z: Double, points: [SIMD2<Double>])])  // the same number of points at each height, straight in between
     case cable([SIMD3<Double>], radius: Double)
-    case revolved([SIMD2<Double>], degrees: Double)  // a half section, x from the Z axis and y up, turned from +X counterclockwise
+    case revolved([SIMD2<Double>], degrees: Double, curved: Set<Int>)  // a half section, x from the Z axis and y up, turned from +X counterclockwise
     case placed(Rigid, SketchNode)
     case union([SketchNode])
     case subtract(SketchNode, SketchNode)
@@ -166,7 +179,7 @@ indirect enum SketchNode {
             let left = Rigid.translation(SIMD3(-straight, 0, 0)), right = Rigid.translation(SIMD3(straight, 0, 0))
             return SketchNode.cylinder(radius: r, height: h, .none).bounds(m.after(left))?
                 .union(SketchNode.cylinder(radius: r, height: h, .none).bounds(m.after(right))!)
-        case .extruded(let points, let h):
+        case .extruded(let points, let h, _):
             return Extent(around: points.flatMap { [SIMD3($0.x, $0.y, 0), SIMD3($0.x, $0.y, h)] }, m)
         case .twisted(let points, let h, let degrees, let scale):
             // a slice every 2°, at least the bottom and the top
@@ -176,7 +189,7 @@ indirect enum SketchNode {
                 let (c, s) = (cos(a) * size, sin(a) * size)
                 return points.map { SIMD3($0.x * c - $0.y * s, $0.x * s + $0.y * c, h * t) }
             }, m)
-        case .revolved(let points, _):
+        case .revolved(let points, _, _):
             let reach = points.map { abs($0.x) }.max() ?? 0
             let low = points.map(\.y).min() ?? 0, high = points.map(\.y).max() ?? 0
             return Extent(corners: Extent(min: SIMD3(-reach, -reach, low), max: SIMD3(reach, reach, high)), m)
@@ -273,11 +286,11 @@ indirect enum SketchNode {
             return ["op": "sphere", "r": r]
         case .slot(let length, let width, let h):
             return ["op": "slot", "length": length, "width": width, "h": h]
-        case .extruded(let points, let h):
+        case .extruded(let points, let h, _):
             return ["op": "extrude", "points": points.flatMap { [$0.x, $0.y] }, "h": h]
         case .twisted(let points, let h, let degrees, let scale):
             return ["op": "extrude", "points": points.flatMap { [$0.x, $0.y] }, "h": h, "degrees": degrees, "scale": scale]
-        case .revolved(let points, let degrees):
+        case .revolved(let points, let degrees, _):
             return ["op": "revolve", "points": points.flatMap { [$0.x, $0.y] }, "degrees": degrees]
         case .loft(let sections):
             return ["op": "loft", "z": sections.map(\.z), "points": sections.map { $0.points.flatMap { [$0.x, $0.y] } }]
