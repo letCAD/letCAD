@@ -291,7 +291,9 @@ Add the product `LetCAD`, or `LetCADParts` for the standard parts too. It needs 
 
 ## Learn more
 
-The [reference](docs/Reference.md) has every shape, modifier, edge rule and standard part.
+The documentation has [three tutorials](Sources/LetCAD/LetCAD.docc/Tutorials) that build a model step by step, articles, and a page for every type. Open this package in Xcode and choose Product > Build Documentation.
+
+The [reference](docs/Reference.md) has every shape, modifier, edge rule and standard part on one page.
 
 ## Licence
 

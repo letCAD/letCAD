@@ -1,17 +1,18 @@
 import LetCAD
 
-// Ball bearings stand on z = 0 around the Z axis. Sizes are bore x outside x width, ISO 15 for the
-// deep groove ones, so `Bearing(.b608)` is the 8 x 22 x 7 skateboard bearing.
+/// Ball bearings stand on z = 0 around the Z axis. Sizes are bore x outside x width, ISO 15 for the
+/// deep groove ones, so `Bearing(.b608)` is the 8 x 22 x 7 skateboard bearing.
 public struct Bearing: Solid {
+    /// The size, by the bearing's name.
     public enum Size: String, Sendable, CaseIterable {
-        // miniature
+        /// Miniature.
         case mr63 = "MR63", mr85 = "MR85", mr105 = "MR105"
-        // 60x, 62x, 68x, 69x
+        /// 60x, 62x, 68x, 69x.
         case b603 = "603", b623 = "623", b624 = "624", b625 = "625", b626 = "626", b608 = "608", b688 = "688", b698 = "698"
         case b6000 = "6000", b6001 = "6001", b6002 = "6002", b6200 = "6200", b6201 = "6201", b6202 = "6202"
         case b6800 = "6800", b6900 = "6900"
 
-        // bore, outside diameter, width
+        /// Bore, outside diameter, width.
         public var dimensions: (bore: Double, outer: Double, width: Double) {
             switch self {
             case .mr63: (3, 6, 2.5)
@@ -67,8 +68,8 @@ public struct Bearing: Solid {
             .subtracting { Cylinder(d: s.inner, h: s.recess + 3).offset(z: -1) }
     }
 
-    // the pocket to press it into, from the surface at z = 0 down, `fit` larger than the bearing across.
-    // With `through`, a hole the shaft and inner race can turn in goes on below it
+    /// The pocket to press it into, from the surface at z = 0 down, `fit` larger than the bearing across.
+    /// With `through`, a hole the shaft and inner race can turn in goes on below it.
     public func seat(fit: Double = 0.1, depth: Double? = nil, through: Double = 0) -> some Solid {
         let deep = depth ?? width
         let race = shield.inner
@@ -79,12 +80,12 @@ public struct Bearing: Solid {
     }
 }
 
-// Linear ball bushings for round rails, LMxUU
+/// Linear ball bushings for round rails, LMxUU.
 public struct LinearBearing: Solid {
     public enum Size: String, Sendable, CaseIterable {
         case lm6uu = "LM6UU", lm8uu = "LM8UU", lm10uu = "LM10UU", lm12uu = "LM12UU"
 
-        // shaft, outside diameter, length
+        /// Shaft, outside diameter, length.
         public var dimensions: (bore: Double, outer: Double, length: Double) {
             switch self {
             case .lm6uu: (6, 12, 19)

@@ -1,16 +1,16 @@
 import Foundation
 import OCCTSwift
 
-// A click on the model in the viewer, turned into an edge rule to write in the code.
-//
-// The runner builds the clicked part once with the click's call site armed: the edge step written there (a
-// `.rounded` or `.chamfered`) keeps the solid it was given and stops, and four marks travel on with that solid
-// through every later move, so the click, made on the finished part, can be taken back to where the step saw it.
-// There the nearest edge, or the edges round the nearest face, are the ones meant, and the rule written is the
-// shortest one made of the usual words (`.top`, `.vertical`, `.circles`, `.new`, `.of("tag")`, `.at(.top)`…)
-// that takes exactly those edges: a rule about what the edges are, so it still takes them when the sizes change.
+/// A click on the model in the viewer, turned into an edge rule to write in the code.
+///
+/// The runner builds the clicked part once with the click's call site armed: the edge step written there (a
+/// `.rounded` or `.chamfered`) keeps the solid it was given and stops, and four marks travel on with that solid
+/// through every later move, so the click, made on the finished part, can be taken back to where the step saw it.
+/// There the nearest edge, or the edges round the nearest face, are the ones meant, and the rule written is the
+/// shortest one made of the usual words (`.top`, `.vertical`, `.circles`, `.new`, `.of("tag")`, `.at(.top)`…)
+/// that takes exactly those edges: a rule about what the edges are, so it still takes them when the sizes change.
 public enum Picking {
-    // this library's own files, whichever checkout it was compiled from: the viewer reads its names from them, for completion
+    /// This library's own files, whichever checkout it was compiled from: the viewer reads its names from them, for completion.
     public static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 
     struct Request: Decodable {
@@ -72,7 +72,7 @@ public enum Picking {
         var error: String?
     }
 
-    // The answer to a click, as JSON. `body` makes the model, with the request armed.
+    /// The answer to a click, as JSON. `body` makes the model, with the request armed.
     public static func answer(_ json: String, _ body: () -> any Solid) -> String {
         var out = Answer()
         defer { state = nil }

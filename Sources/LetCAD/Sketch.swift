@@ -10,7 +10,7 @@ import OCCTSwift
 // what can't be read (a custom edge rule, a raw OCCTSwift shape, `applying`) is listed in `issues`.
 
 extension Solid {
-    // the preview as JSON, for the viewer
+    /// The preview as JSON, for the viewer.
     public func previewJSON() -> String {
         let s = sketched(self)
         let parts = s.allParts

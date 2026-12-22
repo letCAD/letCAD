@@ -1,7 +1,7 @@
 import Foundation
 import OCCTSwift
 
-// A solid changed by a modifier. Each modifier wraps the one before, in the order they're written
+/// A solid changed by a modifier. Each modifier wraps the one before, in the order they're written.
 public struct Modified: Solid, Primitive {
     public typealias Body = Never
     let content: any Solid
@@ -25,31 +25,40 @@ public struct Modified: Solid, Primitive {
 // MARK: - Placing
 
 extension Solid {
+    /// Moves the solid. `z` is up, `x` to the right and `y` to the back.
+    ///
+    /// ```swift
+    /// Cylinder(d: 8, h: 10).offset(x: 20, z: 5)
+    /// ```
     public func offset(x: Double = 0, y: Double = 0, z: Double = 0) -> Modified {
         Modified(self, { $0.map("Moving") { $0.translated(by: SIMD3(x, y, z)) } },
                  preview: { $0.placed(.translation(SIMD3(x, y, z))) })
     }
 
+    /// Short for `.offset(z: distance)`.
     public func up(_ distance: Double) -> Modified { offset(z: distance) }
+    /// Short for `.offset(z: -distance)`.
     public func down(_ distance: Double) -> Modified { offset(z: -distance) }
 
-    // turned around an axis through the origin, counterclockwise looking down the axis
+    /// Turned around an axis through the origin, counterclockwise looking down the axis.
     public func rotated(_ degrees: Double, around axis: Axis = .z) -> Modified {
         Modified(self, { $0.map("Turning") { $0.rotated(axis: axis.vector, angle: degrees * .pi / 180) } },
                  preview: { $0.placed(.rotation(axis.vector, degrees * .pi / 180)) })
     }
 
-    // reflected across the plane through the origin that the axis crosses: `.mirrored(.x)` swaps left and right
+    /// Reflected across the plane through the origin that the axis crosses: `.mirrored(.x)` swaps left and right.
     public func mirrored(_ axis: Axis) -> Modified {
         Modified(self, { $0.map("Mirroring") { $0.mirrored(planeNormal: axis.vector) } },
                  preview: { $0.placed(.mirror(axis.vector)) })
     }
 
-    // `count` copies turned evenly around an axis through the origin, the first where this one is: ribs round a
-    // knob, slots round a skirt. `over: 180` spreads them over half a turn, for a solid that crosses the axis
-    // and so makes two of each
-    //
-    //     Box(14, 1.2, 10).repeated(3, over: 180)   // six ribs, every 60°
+    /// `count` copies turned evenly around an axis through the origin, the first where this one is: ribs round a
+    /// knob, slots round a skirt. `over: 180` spreads them over half a turn, for a solid that crosses the axis
+    /// and so makes two of each.
+    ///
+    /// ```swift
+    /// Box(14, 1.2, 10).repeated(3, over: 180)   // six ribs, every 60°
+    /// ```
     public func repeated(_ count: Int, around axis: Axis = .z, over degrees: Double = 360) -> Group {
         let step = degrees / Double(max(count, 1))
         return Group {
@@ -57,7 +66,7 @@ extension Solid {
         }
     }
 
-    // for a `let count = 6`, which is a Double; the nearest whole number
+    /// For a `let count = 6`, which is a Double; the nearest whole number.
     @_disfavoredOverload public func repeated(_ count: Double, around axis: Axis = .z, over degrees: Double = 360) -> Group {
         repeated(Int(count.rounded()), around: axis, over: degrees)
     }
@@ -69,12 +78,22 @@ extension Solid {
 // A boolean that fails leaves the solid as it was, with a warning, so the rest of the model still shows.
 
 extension Solid {
+    /// Joins other solids to this one.
+    ///
+    /// ```swift
+    /// Box(40, 40, 4).adding { Cylinder(d: 12, h: 20) }
+    /// ```
     public func adding(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
         return Modified(self, { base in boolean(base, tool, "Adding") { $0 + $1 } },
                         preview: { base in sketchBoolean(base, tool) { .union([$0, $1]) } })
     }
 
+    /// Cuts other solids out of this one.
+    ///
+    /// ```swift
+    /// Box(40, 40, 4).subtracting { Cylinder(d: 12, h: 4) }
+    /// ```
     public func subtracting(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
         return Modified(self, { base in
@@ -82,7 +101,7 @@ extension Solid {
         }, preview: { base in sketchBoolean(base, tool) { .subtract($0, $1) } })
     }
 
-    // only what both have
+    /// Only what both have.
     public func intersecting(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
         return Modified(self, { base in boolean(base, tool, "Intersecting") { $0 & $1 } },
@@ -119,8 +138,8 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
 }
 
 extension Solid {
-    // Removes the lines that joining leaves on faces that continue each other. Do it before rounding: a rounding
-    // that crosses such a line often fails
+    /// Removes the lines that joining leaves on faces that continue each other. Do it before rounding: a rounding
+    /// that crosses such a line often fails.
     public func withoutSeams() -> Modified {
         Modified(self, { input in
             var r = input
@@ -137,11 +156,13 @@ extension Solid {
 
 // MARK: - Sharing
 
-// A solid several parts are made from, made only once however often it is used:
-//
-//     let shell = housing.shell().once()
-//     shell.subtracting { holes }.part("housing")
-//     plug.intersecting { shell }.part("plug")
+/// A solid several parts are made from, made only once however often it is used:
+///
+/// ```swift
+/// let shell = housing.shell().once()
+/// shell.subtracting { holes }.part("housing")
+/// plug.intersecting { shell }.part("plug")
+/// ```
 public struct Once: Solid, Primitive {
     public typealias Body = Never
     private final class Store {
@@ -174,24 +195,25 @@ public struct Once: Solid, Primitive {
 }
 
 extension Solid {
+    /// Makes the solid once, however many parts are made from it.
     public func once() -> Once { Once(self) }
 }
 
 // MARK: - Roles
 
 extension Solid {
-    // a part that is made: exported, checked and shown on its own, by name
+    /// A part that is made: exported, checked and shown on its own, by name.
     public func part(_ name: String, color: Int? = nil) -> Modified {
         Modified(self, { named($0, name, ghost: false, color: color) }, preview: { sketchNamed($0, name, ghost: false, color: color) })
     }
 
-    // shown for reference but never made, such as the battery a case is for; without a name it has its struct's
+    /// Shown for reference but never made, such as the battery a case is for; without a name it has its struct's.
     public func ghost(_ name: String? = nil, color: Int? = nil) -> Modified {
         Modified(self, { named($0, name ?? $0.owner.map(partName) ?? "ghost", ghost: true, color: color) },
                  preview: { sketchNamed($0, name ?? $0.owner.map(partName) ?? "ghost", ghost: true, color: color) })
     }
 
-    // any OCCTSwift operation the DSL doesn't have; a nil answer leaves the solid as it was, with a warning
+    /// Any OCCTSwift operation the DSL doesn't have; a nil answer leaves the solid as it was, with a warning.
     public func applying(_ step: String = "A custom step", _ change: @escaping (Shape) -> Shape?) -> Modified {
         Modified(self, { input in
             var r = input

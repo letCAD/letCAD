@@ -1,0 +1,45 @@
+@Tutorials(name: "Making Parts with letCAD") {
+    @Intro(title: "Making Parts with letCAD") {
+        Start with a cube and two lines of code. Put it in a box with a lid, then make a case
+        for a circuit board.
+
+        Each step shows the code beside the part it makes.
+    }
+
+    @Chapter(name: "letCAD Essentials") {
+        Write a part, round it, and put several together.
+
+        @Image(source: box-open.png, alt: "A red cube in an open blue box.")
+
+        @TutorialReference(tutorial: "doc:RoundACube")
+        @TutorialReference(tutorial: "doc:PutTheCubeInABox")
+    }
+
+    @Chapter(name: "Parts for Real Hardware") {
+        Use standard connectors and screws, with holes that fit them.
+
+        @Image(source: case-05.png, alt: "A case with a USB port and four screw holes.")
+
+        @TutorialReference(tutorial: "doc:MakeACase")
+    }
+
+    @Resources {
+        Go further with the articles and the examples.
+
+        @Documentation(destination: "https://github.com/letCAD/letCAD/blob/main/docs/Reference.md") {
+            Every shape, modifier, edge rule and standard part.
+
+            - <doc:CombiningSolids>
+            - <doc:ChoosingEdges>
+            - <doc:DrawingSketches>
+        }
+
+        @SampleCode(destination: "https://github.com/letCAD/Studio/tree/main/Examples") {
+            Whole models to open in letCAD Studio.
+
+            - [Battery case](https://github.com/letCAD/Studio/tree/main/Examples/lsh20)
+            - [Wrench](https://github.com/letCAD/Studio/tree/main/Examples/wrench)
+            - [Phone stand](https://github.com/letCAD/Studio/tree/main/Examples/phone-stand)
+        }
+    }
+}

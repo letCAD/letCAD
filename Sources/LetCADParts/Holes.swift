@@ -1,14 +1,16 @@
 import Foundation
 import LetCAD
 
-// Holes to cut, from the surface at z = 0 down `depth`. Each reaches 1 mm above z = 0 so the cut is clean,
-// and is meant for `subtracting`:
-//
-//     Box(40, 30, 6).subtracting {
-//         Hole.counterbore(.m3, depth: 6).at(Pattern.corners(30, 20)).offset(z: 6)
-//     }
-//
-// `gap` is the room around a head, nut or cone, per side, for a printed part.
+/// Holes to cut, from the surface at z = 0 down `depth`. Each reaches 1 mm above z = 0 so the cut is clean,
+/// and is meant for `subtracting`:
+///
+/// ```swift
+/// Box(40, 30, 6).subtracting {
+///     Hole.counterbore(.m3, depth: 6).at(Pattern.corners(30, 20)).offset(z: 6)
+/// }
+/// ```
+///
+/// `gap` is the room around a head, nut or cone, per side, for a printed part.
 public struct Hole: Solid {
     enum Kind {
         case plain(diameter: Double)
@@ -20,24 +22,25 @@ public struct Hole: Solid {
     let kind: Kind
     public let depth: Double
 
-    // through a part, for the screw to pass: ISO 273
+    /// Through a part, for the screw to pass: ISO 273.
     public static func clearance(_ size: Metric, depth: Double, fit: Metric.Fit = .normal) -> Hole {
         Hole(kind: .plain(diameter: size.clearance(fit)), depth: depth)
     }
 
-    // for tapping a thread, or for a screw to cut its own in plastic
+    /// For tapping a thread, or for a screw to cut its own in plastic.
     public static func tap(_ size: Metric, depth: Double) -> Hole {
         Hole(kind: .plain(diameter: size.tapDrill), depth: depth)
     }
 
-    // any round hole
+    /// Any round hole.
     public static func drilled(d diameter: Double, depth: Double) -> Hole {
         Hole(kind: .plain(diameter: diameter), depth: depth)
     }
 
+    /// The head a counterbore is for.
     public enum Head: Sendable { case socket, button }
 
-    // a clearance hole with a bore for the head, deep enough that the head ends `sink` below the surface
+    /// A clearance hole with a bore for the head, deep enough that the head ends `sink` below the surface.
     public static func counterbore(_ size: Metric, depth: Double, head: Head = .socket, fit: Metric.Fit = .normal,
                                    gap: Double = 0.5, sink: Double = 0) -> Hole {
         let h = switch head {
@@ -47,26 +50,26 @@ public struct Hole: Solid {
         return Hole(kind: .counterbore(hole: size.clearance(fit), bore: h.diameter + 2 * gap, boreDepth: h.height + sink), depth: depth)
     }
 
-    // a clearance hole with a 90° cone, so an ISO 10642 head ends flush with the surface
+    /// A clearance hole with a 90° cone, so an ISO 10642 head ends flush with the surface.
     public static func countersink(_ size: Metric, depth: Double, fit: Metric.Fit = .normal, gap: Double = 0.2) -> Hole {
         let top = CountersunkScrew.head(size)?.diameter ?? size.diameter * 2.24  // ISO 10642's proportion below M3
         return Hole(kind: .countersink(hole: size.clearance(fit), top: top + 2 * gap), depth: depth)
     }
 
-    // for a heat-set insert, 1 mm deeper than the insert so the melted plastic has somewhere to go
+    /// For a heat-set insert, 1 mm deeper than the insert so the melted plastic has somewhere to go.
     public static func insert(_ size: Metric, length: Double? = nil) -> Hole {
         let s = HeatSetInsert.sizes(size)
         let long = length ?? s?.length ?? size.diameter * 2
         return Hole(kind: .plain(diameter: s?.hole ?? size.tapDrill), depth: long + 1)
     }
 
-    // a hex pocket at the surface a nut drops into, corner along X like `HexNut`, with the clearance hole below it
+    /// A hex pocket at the surface a nut drops into, corner along X like `HexNut`, with the clearance hole below it.
     public static func nutTrap(_ size: Metric, depth: Double, style: HexNut.Style = .regular, gap: Double = 0.15) -> Hole {
         let nut = HexNut.sizes(size, style: style)
         return Hole(kind: .nutTrap(hole: size.clearance(), acrossFlats: nut.acrossFlats + 2 * gap, pocket: nut.height + gap), depth: depth)
     }
 
-    // the widest it is, at the surface
+    /// The widest it is, at the surface.
     public var diameter: Double {
         switch kind {
         case .plain(let d): d
@@ -98,7 +101,7 @@ public struct Hole: Solid {
 // MARK: - Placing copies
 
 extension Solid {
-    // one copy at each point, as a group: `Hole.insert(.m3).at(Pattern.corners(50, 30)).offset(z: top)`
+    /// One copy at each point, as a group: `Hole.insert(.m3).at(Pattern.corners(50, 30)).offset(z: top)`.
     public func at(_ points: [SIMD2<Double>]) -> Group {
         let copies = points.map { (x: $0.x, y: $0.y) }
         return Group {
@@ -107,14 +110,14 @@ extension Solid {
     }
 }
 
-// Points to place copies at
+/// Points to place copies at.
 public enum Pattern {
-    // the four corners of a rectangle centred on the origin, measured between the points
+    /// The four corners of a rectangle centred on the origin, measured between the points.
     public static func corners(_ width: Double, _ depth: Double) -> [SIMD2<Double>] {
         [[-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
     }
 
-    // evenly round a circle, the first on +X
+    /// Evenly round a circle, the first on +X.
     public static func circle(_ count: Int, d diameter: Double, startingAt degrees: Double = 0) -> [SIMD2<Double>] {
         (0..<max(count, 0)).map { i in
             let a = (degrees + 360 * Double(i) / Double(count)) * .pi / 180
@@ -122,12 +125,12 @@ public enum Pattern {
         }
     }
 
-    // for a `let count = 6`, which is a Double
+    /// For a `let count = 6`, which is a Double.
     @_disfavoredOverload public static func circle(_ count: Double, d diameter: Double, startingAt degrees: Double = 0) -> [SIMD2<Double>] {
         circle(Int(count.rounded()), d: diameter, startingAt: degrees)
     }
 
-    // `count` points in a line along X, or `along: .y`, `spacing` apart, centred on the origin
+    /// `count` points in a line along X, or `along: .y`, `spacing` apart, centred on the origin.
     public static func row(_ count: Int, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
         (0..<max(count, 0)).map {
             let d = (Double($0) - Double(count - 1) / 2) * spacing

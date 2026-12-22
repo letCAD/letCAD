@@ -1,0 +1,81 @@
+# Drawing Sketches
+
+Draw a flat shape, then make it a solid.
+
+## Overview
+
+``Rectangle``, ``Circle``, ``Slot`` and ``Text`` are flat shapes. `extruded(h:)` gives one a height:
+
+```swift
+Rectangle(60, 40)
+    .rounded(6)
+    .subtracting {
+        Circle(d: 5).at(x: 20)
+        Circle(d: 5).at(x: -20)
+    }
+    .extruded(h: 4)
+```
+
+![A plate with round corners and two holes.](sketch-plate)
+
+Sketches take the same words as solids: `adding`, `subtracting`, `intersecting`, `rounded` and
+`chamfered`. `offset(by: -2)` moves every side 2 mm in, and `offset(by: 2)` moves it out.
+
+### Twist and taper
+
+```swift
+Outline.regular(6, acrossFlats: 40)
+    .rounded(5)
+    .extruded(h: 60, twist: 60)
+```
+
+![A hexagonal column, twisted.](sketch-twist)
+
+`scale: 0.5` makes the top half the size of the bottom.
+
+### Your own outline
+
+``Outline`` goes from point to point, and closes itself:
+
+```swift
+Outline(from: [0, 0],
+    .line(to: [30, 0]),
+    .arc(through: [35, 5], to: [30, 10]),
+    .line(to: [0, 10])
+)
+.extruded(h: 5)
+```
+
+A side is a `.line`, an `.arc`, a `.curve`, or a `.corner`, which is a point with a radius. When you
+know how the sides relate but not where the points are, see <doc:SketchesFromRules>.
+
+### Turn it
+
+``Revolved`` turns half a section around the Z axis, like a lathe. x is the distance from the axis
+and y the height:
+
+```swift
+Revolved(Outline([[0, 0], [15, 0], [15, 3], [4, 6], [4, 25], [10, 30], [0, 30]]))
+```
+
+![A turned stand: a round foot, a thin stem and a wide top.](sketch-revolved)
+
+### Sweep it along a path
+
+```swift
+Swept(Circle(d: 3), along: .helix(radius: 10, pitch: 6, turns: 5))
+```
+
+![A coil spring.](sketch-swept)
+
+`.lines(…)` goes straight from point to point and `.smooth(…)` curves through them.
+
+### Join two
+
+``Loft`` is a skin from one sketch to another:
+
+```swift
+Loft([(z: 0, profile: Rectangle(30, 30).rounded(3)), (z: 25, profile: Circle(d: 16))])
+```
+
+![A square base that becomes a circle at the top.](sketch-loft)

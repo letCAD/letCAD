@@ -24,7 +24,7 @@ import Foundation
 // What can't be solved, and what is decided twice or not at all, is said in the viewer's notes.
 // An outline with nothing left free gives the same shape for the same sizes, so sliders drive the rules.
 
-// A number made from the sketch: a length, a coordinate, an angle in degrees, or a sum of them
+/// A number made from the sketch: a length, a coordinate, an angle in degrees, or a sum of them.
 public struct Quantity {
     // kept as a fraction, so a centre or a radius is never a division by zero while the solver moves
     let numerator: Node
@@ -79,7 +79,7 @@ public func sqrt(_ q: Quantity) -> Quantity {
     return Quantity((q.numerator * d).apply(.sqrt), over: d.apply(.abs), "√(\(q.label))")
 }
 
-// A point of the sketch: where a line or an arc starts or ends, or an arc's centre
+/// A point of the sketch: where a line or an arc starts or ends, or an arc's centre.
 public struct Position {
     public let x: Quantity
     public let y: Quantity
@@ -87,18 +87,20 @@ public struct Position {
     public init(x: Quantity, y: Quantity) { (self.x, self.y) = (x, y) }
     public init(_ p: SIMD2<Double>) { self.init(x: Quantity(p.x), y: Quantity(p.y)) }
 
+    /// x = 0, y = 0.
     public static var origin: Position { Position(SIMD2(0, 0)) }
 
     var label: String { x.label.hasSuffix(" x") ? String(x.label.dropLast(2)) : "(\(x.label), \(y.label))" }
 }
 
+/// The distance between two points of the sketch.
 public func distance(_ a: Position, _ b: Position) -> Quantity {
     let (dx, dy) = (b.x - a.x, b.y - a.y)
     let d = sqrt(dx * dx + dy * dy)
     return Quantity(d.numerator, over: d.denominator, "distance from \(a.label) to \(b.label)")
 }
 
-// A rule the sketch must keep: one equation or more, each zero when it holds
+/// A rule the sketch must keep: one equation or more, each zero when it holds.
 public struct Constraint {
     let rows: [Node]
     let label: String
@@ -135,10 +137,11 @@ public func == (a: SIMD2<Double>, b: Position) -> Constraint { b == a }
 
 // MARK: - Lines and arcs
 
+/// Which way an arc bends as it is drawn: left is counterclockwise.
 public enum Turn: Sendable { case left, right }
 
-// A line or an arc of the sketch, drawn from its start along its heading, bending by its curvature. That
-// way a bend that is free to go either way can straighten and turn the other way without anything breaking.
+/// A line or an arc of the sketch, drawn from its start along its heading, bending by its curvature. That
+/// way a bend that is free to go either way can straighten and turn the other way without anything breaking.
 public class Stroke {
     let x: Unknown, y: Unknown, direction: Unknown, size: Unknown
     let bend: Node  // curvature: 1 / radius, positive turning left
@@ -177,14 +180,18 @@ public class Stroke {
         return (x0, y0, t, l, x0 + chord * middle.apply(.cos), y0 + chord * middle.apply(.sin), t + bend * l)
     }()
 
+    /// Where it starts.
     public var start: Position { Position(x: Quantity(nodes.x, "\(title) start x"), y: Quantity(nodes.y, "\(title) start y")) }
+    /// Where it ends.
     public var end: Position { Position(x: Quantity(nodes.endX, "\(title) end x"), y: Quantity(nodes.endY, "\(title) end y")) }
+    /// How long it is, along the arc for an arc.
     public var length: Quantity { Quantity(nodes.length, "\(title) length") }
-    // where it heads at its start and at its end, in degrees counterclockwise from +x
+    /// Where it heads at its start and at its end, in degrees counterclockwise from +x.
     public var heading: Quantity { Quantity(nodes.theta * .constant(180 / .pi), "\(title) heading", angle: true) }
+    /// Where it heads at its end, in degrees counterclockwise from +x.
     public var endHeading: Quantity { Quantity(nodes.endTheta * .constant(180 / .pi), "\(title) end heading", angle: true) }
 
-    // meets the other one without a kink; they must follow each other
+    /// Meets the other one without a kink; they must follow each other.
     public func tangent(to other: Stroke) -> Constraint {
         let label = "\(title) tangent to \(other.title)"
         guard let drawing, drawing === other.drawing else { return Constraint(rows: [], label: label, problem: "\(label): both must be drawn in the same Outline { }") }
@@ -203,34 +210,42 @@ public class Stroke {
     }
 }
 
+/// A straight side of a sketch drawn by its rules. Its name is used in the notes.
 public final class Line: Stroke {
     public init(_ name: String? = nil) { super.init(name, kind: "line", bend: .constant(0)) }
 
+    /// The line is level.
     public var horizontal: Constraint { Constraint(rows: [direction.node.apply(.sin)], label: "\(title) horizontal") }
+    /// The line is upright.
     public var vertical: Constraint { Constraint(rows: [direction.node.apply(.cos)], label: "\(title) vertical") }
+    /// The two lines run the same way.
     public func parallel(to other: Line) -> Constraint {
         Constraint(rows: [(direction.node - other.direction.node).apply(.sin)], label: "\(title) parallel to \(other.title)")
     }
+    /// The two lines are at 90°.
     public func perpendicular(to other: Line) -> Constraint {
         Constraint(rows: [(direction.node - other.direction.node).apply(.cos)], label: "\(title) perpendicular to \(other.title)")
     }
 }
 
+/// A round side of a sketch drawn by its rules. Its name is used in the notes.
 public final class Arc: Stroke {
-    // free to bend either way, by as much as the rules need
+    /// Free to bend either way, by as much as the rules need.
     public init(_ name: String? = nil) { super.init(name, kind: "arc", bend: nil) }
 
-    // a fixed radius, turning left (counterclockwise, the way an outline goes round) or right
+    /// A fixed radius, turning left (counterclockwise, the way an outline goes round) or right.
     public init(_ name: String? = nil, r: Double, turning: Turn = .left) {
         Drawing.current?.sizes.append(r)
         super.init(name, kind: "arc", bend: .constant(r > 0 ? (turning == .left ? 1 : -1) / r : 0))
     }
 
-    // its radius, positive when it turns left and negative when it turns right
+    /// Its radius, positive when it turns left and negative when it turns right.
     public var radius: Quantity { Quantity(.constant(1), over: bend, "\(title) radius") }
+    /// How much it bends: 1 / radius.
     public var curvature: Quantity { Quantity(bend, "\(title) curvature") }
-    // how far round it goes, in degrees, positive turning left
+    /// How far round it goes, in degrees, positive turning left.
     public var sweep: Quantity { Quantity(bend * Node(.unknown(size)) * .constant(180 / .pi), "\(title) sweep", angle: true) }
+    /// The middle of its circle.
     public var center: Position {
         // the start, a radius to its left: (x k - sin θ) / k, (y k + cos θ) / k
         let (x0, y0, t) = (Node(.unknown(x)), Node(.unknown(y)), Node(.unknown(direction)))
@@ -245,6 +260,7 @@ extension Unknown {
 
 // MARK: - The sketch being drawn
 
+/// Collects the rules written in an outline's closure.
 @resultBuilder
 public enum ConstraintBuilder {
     public static func buildExpression(_ c: Constraint) -> [Constraint] { [c] }
@@ -504,8 +520,19 @@ private func number(_ v: Double) -> String {
 // MARK: - The outline
 
 extension Outline {
-    // An outline solved from its rules, see the top of this file. Mirrored across .y, the half is drawn from
-    // the y axis back to it, on the +x side, and its mirror image closes it.
+    /// An outline solved from its rules: what it must be, rather than where each point goes.
+    ///
+    /// ```swift
+    /// Outline {
+    ///     let bottom = Line(), right = Line(), top = Line(), left = Line()
+    ///     bottom.horizontal; top.horizontal; right.vertical; left.vertical
+    ///     bottom.start == [0, 0]
+    ///     bottom.length == 30; right.length == 20
+    /// }
+    /// ```
+    ///
+    /// Lines and arcs join end to start in the order they are made, and the last one joins the first. Mirrored
+    /// across `.y`, the half is drawn from the y axis back to it, on the +x side, and its mirror image closes it.
     public init(mirroredAcross axis: Axis? = nil, @ConstraintBuilder _ rules: () -> [Constraint]) {
         let result = Drawing.draw(mirroredAcross: axis, rules)
         self.init(result.start, result.segments)

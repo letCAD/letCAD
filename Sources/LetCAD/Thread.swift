@@ -2,11 +2,13 @@ import Foundation
 import OCCTSwift
 
 extension Solid {
-    // A right-handed screw thread with 45 degree flanks, joined to a round core standing around the Z axis.
-    // `depth` is how far it sticks out of the core, `crest` how wide its outer edge is. The turns are fixed to
-    // z = 0, so a screw and a hole drawn from the same height always line up.
-    //
-    //     Cylinder(r: 10, h: 12).threaded(core: 10, depth: 1, pitch: 2.5, from: 2, to: 10)
+    /// A right-handed screw thread with 45 degree flanks, joined to a round core standing around the Z axis.
+    /// `depth` is how far it sticks out of the core, `crest` how wide its outer edge is. The turns are fixed to
+    /// z = 0, so a screw and a hole drawn from the same height always line up.
+    ///
+    /// ```swift
+    /// Cylinder(r: 10, h: 12).threaded(core: 10, depth: 1, pitch: 2.5, from: 2, to: 10)
+    /// ```
     public func threaded(core radius: Double, depth: Double, pitch: Double, crest: Double = 0.2, from low: Double, to high: Double) -> Modified {
         let thread = Thread(radius: radius, depth: depth, pitch: pitch, crest: crest, low: low, high: high)
         return Modified(self, { input in

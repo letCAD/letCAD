@@ -1,19 +1,23 @@
 import Foundation
 import OCCTSwift
 
-// How thick a solid's walls are, to check a minimum wall for printing or moulding.
-//
-//     let walls = try #require(built.walls(of: "cup", thinnerThan: 1.2))
-//     #expect(walls.spots.isEmpty, "\(walls.spots.first?.description ?? "")")  // in a test, so CI fails on a thin wall
-//
-// Rays go into the solid from points all over its surface, straight in, and the wall is as thick as the distance to
-// where they come out on the other side. A ray that comes out through a side at a steep angle, near an inside corner,
-// isn't counted. A place counts as thin only when it is thin over a few mm², so the tip of a sharp wedge, like the corner
-// where two strokes of an engraved letter meet, is left out. Long thin edges still count: a knife edge, a thread's crest,
-// a narrow ridge between engraved letters, so leave parts with those out of a wall check, or expect them.
+/// How thick a solid's walls are, to check a minimum wall for printing or moulding.
+///
+/// ```swift
+/// let walls = try #require(built.walls(of: "cup", thinnerThan: 1.2))
+/// #expect(walls.spots.isEmpty, "\(walls.spots.first?.description ?? "")")  // in a test, so CI fails on a thin wall
+/// ```
+///
+/// Rays go into the solid from points all over its surface, straight in, and the wall is as thick as the distance to
+/// where they come out on the other side. A ray that comes out through a side at a steep angle, near an inside corner,
+/// isn't counted. A place counts as thin only when it is thin over a few mm², so the tip of a sharp wedge, like the corner
+/// where two strokes of an engraved letter meet, is left out. Long thin edges still count: a knife edge, a thread's crest,
+/// a narrow ridge between engraved letters, so leave parts with those out of a wall check, or expect them.
 public struct WallSpot: CustomStringConvertible, Sendable {
-    public var thickness: Double  // mm
-    public var points: (SIMD3<Double>, SIMD3<Double>)  // where the ray went in, and where it came out on the other side
+    /// Mm.
+    public var thickness: Double
+    /// Where the ray went in, and where it came out on the other side.
+    public var points: (SIMD3<Double>, SIMD3<Double>)
 
     public var description: String {
         let p = points.0
@@ -21,12 +25,15 @@ public struct WallSpot: CustomStringConvertible, Sendable {
     }
 }
 
+/// What a wall check found.
 public struct Walls: Sendable {
-    public var thinnest: WallSpot?  // the thinnest place, leaving out sharp tips; nil when no ray came out, such as for a shape that isn't closed
-    public var spots: [WallSpot]  // thinner than asked, thinnest first, each a few mm from the others
+    /// The thinnest place, leaving out sharp tips; nil when no ray came out, such as for a shape that isn't closed.
+    public var thinnest: WallSpot?
+    /// Thinner than asked, thinnest first, each a few mm from the others.
+    public var spots: [WallSpot]
 }
 
-// nil when the shape couldn't be meshed
+/// Nil when the shape couldn't be meshed.
 public func walls(of shape: Shape, thinnerThan limit: Double, deflection: Double = 0.02, samples: Int = 40_000, spots: Int = 8) -> Walls? {
     guard let mesh = shape.mesh(linearDeflection: deflection, angularDeflection: 0.3) else { return nil }
     let points = mesh.vertices.map { SIMD3<Double>(Double($0.x), Double($0.y), Double($0.z)) }
@@ -34,21 +41,22 @@ public func walls(of shape: Shape, thinnerThan limit: Double, deflection: Double
 }
 
 extension Built {
-    // the walls of a part, see `walls(of:thinnerThan:)`
+    /// The walls of a part, see `walls(of:thinnerThan:)`.
     public func walls(of part: String, thinnerThan limit: Double) -> Walls? {
         self[part].flatMap { LetCAD.walls(of: $0, thinnerThan: limit) }
     }
 }
 
 extension Solid {
+    /// Where the walls are thinner than `limit`, and how thin the thinnest is.
     public func walls(thinnerThan limit: Double) -> Walls? {
         shape.flatMap { LetCAD.walls(of: $0, thinnerThan: limit) }
     }
 }
 
-// The same on a triangle mesh: three indices into `points` for each triangle, wound anticlockwise seen from outside
-// (a mesh wound the other way round is turned). Points are spread over the surface about `limit / 2` apart, fewer on a
-// big part so there are about `samples` of them; every triangle gets one at least, so small details are all tried.
+/// The same on a triangle mesh: three indices into `points` for each triangle, wound anticlockwise seen from outside
+/// (a mesh wound the other way round is turned). Points are spread over the surface about `limit / 2` apart, fewer on a
+/// big part so there are about `samples` of them; every triangle gets one at least, so small details are all tried.
 public func walls(points: [SIMD3<Double>], triangles: [Int], thinnerThan limit: Double, samples: Int = 40_000, spots: Int = 8) -> Walls {
     var faces: [WallTriangle] = []
     faces.reserveCapacity(triangles.count / 3)

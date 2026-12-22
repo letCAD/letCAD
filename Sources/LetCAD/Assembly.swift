@@ -1,23 +1,27 @@
 import OCCTSwift
 
-// Several parts put together, written like a part. Each solid in its `body` stays a part of its own, named after its
-// struct, with its own colour, file and checks; `.part("name")` gives another name, and `.ghost()` shows one that is
-// bought, not made:
-//
-//     struct CubeInBox: Assembly {
-//         var cube = Cube()
-//
-//         var body: some Assembly {
-//             Container { cube }
-//             Lid(width: cube.side).up(100)
-//         }
-//     }
-//
-// Sizes that several parts share are the assembly's own, and it passes them on: `Cup(radius: battery.radius + clearance)`.
-// Parts that overlap need no list: letCAD Studio checks every pair.
+/// Several parts put together, written like a part. Each solid in its `body` stays a part of its own, named after its
+/// struct, with its own colour, file and checks; `.part("name")` gives another name, and `.ghost()` shows one that is
+/// bought, not made:
+///
+/// ```swift
+/// struct CubeInBox: Assembly {
+///     var cube = Cube()
+///
+///     var body: some Assembly {
+///         Container { cube }
+///         Lid(width: cube.side).offset(z: 100)
+///     }
+/// }
+/// ```
+///
+/// Sizes that several parts share are the assembly's own, and it passes them on: `Cup(radius: battery.radius + clearance)`.
+/// Parts that overlap need no list: letCAD Studio checks every pair.
 public protocol Assembly: Solid {
-    var notes: [String] { get }  // what to watch out for with these sizes, shown with the build's own
-    var info: [String] { get }  // what to know about it, like how much it holds
+    /// What to watch out for with these sizes, shown with the build's own.
+    var notes: [String] { get }
+    /// What to know about it, like how much it holds.
+    var info: [String] { get }
 }
 
 // what is in a `body`, so an assembly's can be `some Assembly`
@@ -29,19 +33,21 @@ extension Assembly {
     public var info: [String] { [] }
 }
 
-// Solids that stay apart, each a part with its own name. It's what a container holds, as a SwiftUI view holds its content:
-//
-//     struct Container: Solid {
-//         var wall = 2
-//         @PartsBuilder var content: Parts
-//
-//         var body: some Solid {
-//             Box(content.size + 2 * wall).hollow(wall: wall, open: .top)
-//             content.offset(z: wall)
-//         }
-//     }
-//
-//     Container { Cube() }
+/// Solids that stay apart, each a part with its own name. It's what a container holds, as a SwiftUI view holds its content:
+///
+/// ```swift
+/// struct Container: Solid {
+///     var wall = 2
+///     @PartsBuilder var content: Parts
+///
+///     var body: some Solid {
+///         Box(content.size + 2 * wall).hollow(wall: wall, open: .top)
+///         content.offset(z: wall)
+///     }
+/// }
+///
+/// Container { Cube() }
+/// ```
 public struct Parts: Solid, Primitive {
     public typealias Body = Never
 
@@ -59,10 +65,11 @@ public struct Parts: Solid, Primitive {
         (solid as? Group)?.children.flatMap(apart) ?? [solid]
     }
 
+    /// Whether there is nothing in it, as in `Container {}`.
     public var isEmpty: Bool { solids.isEmpty }
 
-    // The box around all of them: width, depth and height, 0 when there are none. The instant preview measures what it
-    // draws, which leaves out threads and the like
+    /// The box around all of them: width, depth and height, 0 when there are none. The instant preview measures what it
+    /// draws, which leaves out threads and the like.
     public var size: SIMD3<Double> {
         guard let box = Preview.isDrawing ? sketch().bounds : render().bounds else { return .zero }
         return ((box.max - box.min) * 1e5).rounded(.toNearestOrAwayFromZero) / 1e5
@@ -116,6 +123,7 @@ public struct Parts: Solid, Primitive {
     }
 }
 
+/// Collects what is written in a container's closure or an assembly's body, keeping each solid apart.
 @resultBuilder
 public enum PartsBuilder {
     public static func buildExpression(_ solid: some Solid) -> [any Solid] { [solid] }
@@ -129,7 +137,7 @@ public enum PartsBuilder {
 }
 
 extension Solid {
-    // this as parts: those of an assembly, or the one a single solid is, named after its struct
+    /// This as parts: those of an assembly, or the one a single solid is, named after its struct.
     public func assembled() -> Parts { Parts([self]) }
 }
 

@@ -1,28 +1,32 @@
 import OCCTSwift
 
-// Which edges an operation takes, chosen by a rule rather than a number, so the choice stays right
-// when sizes change. Rules combine like build123d's and CadQuery's selectors:
-//
-//     .rounded(2)                                   // every edge
-//     .rounded(2, edges: .vertical)                 // the upright ones
-//     .rounded(1, edges: [.top, .bottom])           // either: an array is any of them
-//     .rounded(1, edges: .top.excluding(.front))    // the top ones, but not those at the front
-//     .rounded(0.5, edges: .new)                    // the ones the last cut made
-//     .chamfered(1, edges: .circles.and(.top))      // the rims of round holes in the top
-//
-// `.top`, `.front` and the other sides are the edges lying in that side of the solid's bounding box.
+/// Which edges an operation takes, chosen by a rule rather than a number, so the choice stays right
+/// when sizes change. Rules combine like build123d's and CadQuery's selectors:
+///
+/// ```swift
+/// .rounded(2)                                   // every edge
+/// .rounded(2, edges: .vertical)                 // the upright ones
+/// .rounded(1, edges: [.top, .bottom])           // either: an array is any of them
+/// .rounded(1, edges: .top.excluding(.front))    // the top ones, but not those at the front
+/// .rounded(0.5, edges: .new)                    // the ones the last cut made
+/// .chamfered(1, edges: .circles.and(.top))      // the rims of round holes in the top
+/// ```
+///
+/// `.top`, `.front` and the other sides are the edges lying in that side of the solid's bounding box.
 public struct Edges: Sendable, ExpressibleByArrayLiteral {
-    // what a rule sees: points along the edge, and the box around the whole solid
+    /// What a rule sees: points along the edge, and the box around the whole solid.
     public struct Edge: Sendable {
         public let points: [SIMD3<Double>]
-        public let min, max: SIMD3<Double>  // the solid's bounding box
+        /// The solid's bounding box.
+        public let min, max: SIMD3<Double>
         public let kind: Kind
         public let length: Double
-        public let isNew: Bool  // not on the solid as it was before the last boolean or cut
+        /// Not on the solid as it was before the last boolean or cut.
+        public let isNew: Bool
         let tags: Tags?  // the solids marked with `tagged`, for `.of`
         let index: Int  // in the solid's `edges()`
 
-        // along the surface of a solid marked `.tagged(name)`, all the way, and not the seam of a round face
+        /// Along the surface of a solid marked `.tagged(name)`, all the way, and not the seam of a round face.
         public func lies(on tag: String) -> Bool {
             guard let tags, let shapes = tags.shapes[tag], points.count > 2 else { return false }
             let probes = [points[points.count / 3], points[points.count / 2], points[2 * points.count / 3]]
@@ -31,6 +35,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         }
     }
 
+    /// What an edge is: straight, part of a circle, or any other curve.
     public enum Kind: Sendable {
         case line, circle, curve
     }
@@ -42,6 +47,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     let hint: Set<String>?
     private(set) var mayBeNone = false
 
+    /// A rule of your own, asked about each edge.
     public init(_ test: @escaping @Sendable (Edge) -> Bool) {
         choose = { edges in edges.map(test) }
         hint = nil
@@ -57,7 +63,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         hint = nil
     }
 
-    // any of them
+    /// Any of them.
     public init(arrayLiteral rules: Edges...) {
         choose = { edges in
             let taken = rules.map { $0.choose(edges) }
@@ -66,9 +72,10 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         hint = rules.allSatisfy { $0.hint != nil } ? rules.reduce(into: Set<String>()) { $0.formUnion($1.hint!) } : nil
     }
 
+    /// Every edge.
     public static let all = Edges(hint: ["all"]) { _ in true }
 
-    // straight and along the axis
+    /// Straight and along the axis.
     public static func parallel(to axis: Axis) -> Edges {
         Edges(hint: axis == .z ? ["vertical"] : ["parallel"]) { edge in
             guard let first = edge.points.first, let last = edge.points.last, length(last - first) > tolerance else { return false }
@@ -76,15 +83,16 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         }
     }
 
+    /// The upright edges.
     public static let vertical = parallel(to: .z)
 
-    // flat in a plane of constant height, straight or curved
+    /// Flat in a plane of constant height, straight or curved.
     public static let horizontal = Edges(hint: ["top", "bottom"]) { edge in
         guard let z = edge.points.first?.z else { return false }
         return edge.points.allSatisfy { abs($0.z - z) < tolerance }
     }
 
-    // lying in that side of the bounding box
+    /// Lying in that side of the bounding box.
     public static func on(_ side: Side) -> Edges {
         Edges(hint: ["\(side)"]) { edge in
             let i = side.axis.index
@@ -93,24 +101,34 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         }
     }
 
+    /// The edges in the top of the solid.
     public static let top = on(.top)
+    /// The edges in the bottom of the solid.
     public static let bottom = on(.bottom)
+    /// The edges in the front of the solid, the side facing -Y.
     public static let front = on(.front)
+    /// The edges in the back of the solid.
     public static let back = on(.back)
+    /// The edges in the left side of the solid.
     public static let left = on(.left)
+    /// The edges in the right side of the solid.
     public static let right = on(.right)
 
     // MARK: By what they are
 
+    /// The straight edges.
     public static let straight = Edges { $0.kind == .line }
-    // whole circles and arcs: the rims of holes and round corners
+    /// Whole circles and arcs: the rims of holes and round corners.
     public static let circles = Edges { $0.kind == .circle }
+    /// Every edge that isn't straight.
     public static let curved = Edges { $0.kind != .line }
 
+    /// The edges longer than `mm`.
     public static func longer(than mm: Double) -> Edges { Edges { $0.length > mm } }
+    /// The edges shorter than `mm`.
     public static func shorter(than mm: Double) -> Edges { Edges { $0.length < mm } }
 
-    // whole length inside the region, in the solid's own coordinates; leave an axis out for no limit
+    /// Whole length inside the region, in the solid's own coordinates; leave an axis out for no limit.
     public static func within(x: ClosedRange<Double> = -.infinity...(.infinity), y: ClosedRange<Double> = -.infinity...(.infinity),
                               z: ClosedRange<Double> = -.infinity...(.infinity)) -> Edges {
         Edges { edge in !edge.points.isEmpty && edge.points.allSatisfy { x.contains($0.x) && y.contains($0.y) && z.contains($0.z) } }
@@ -118,34 +136,38 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
 
     // MARK: By where they came from
 
-    // The edges the last boolean or `cut(on:)` made, and anything since: the rim of a hole just cut, the seam where
-    // a boss was added. They follow the cut wherever the sizes move it, which a position rule can't.
-    //
-    //     Box(40, 30, 10).subtracting { Cylinder(d: 8, h: 20) }.chamfered(0.8, edges: .new)
+    /// The edges the last boolean or `cut(on:)` made, and anything since: the rim of a hole just cut, the seam where
+    /// a boss was added. They follow the cut wherever the sizes move it, which a position rule can't.
+    ///
+    /// ```swift
+    /// Box(40, 30, 10).subtracting { Cylinder(d: 8, h: 20) }.chamfered(0.8, edges: .new)
+    /// ```
     public static let new = Edges { $0.isNew }
 
-    // The edges along the surface of a solid marked with `.tagged(name)`, wherever it is now and however many
-    // steps ago it was added or cut. Clicking an edge in the viewer writes these for you.
-    //
-    //     Box(40, 30, 10)
-    //         .subtracting { Cylinder(d: 8, h: 20).tagged("hole") }
-    //         .rounded(2, edges: .of("box"))  // nothing else is tagged "box", so no edge matches
-    //         .chamfered(0.5, edges: .of("hole").at(.top))  // the hole's rim on top, not the one underneath
+    /// The edges along the surface of a solid marked with `.tagged(name)`, wherever it is now and however many
+    /// steps ago it was added or cut. Clicking an edge in the viewer writes these for you.
+    ///
+    /// ```swift
+    /// Box(40, 30, 10)
+    ///     .subtracting { Cylinder(d: 8, h: 20).tagged("hole") }
+    ///     .chamfered(0.5, edges: .of("hole").at(.top))  // the hole's rim on top, not the one underneath
+    /// ```
     public static func of(_ tag: String) -> Edges { Edges { $0.lies(on: tag) } }
 
+    /// The edges this rule takes, but not those the other takes.
     public func excluding(_ other: Edges) -> Edges {
         let choose = self.choose
         return Edges(all: { edges in zip(choose(edges), other.choose(edges)).map { $0 && !$1 } })
     }
 
-    // both
+    /// Both.
     public func and(_ other: Edges) -> Edges {
         let choose = self.choose
         return Edges(all: { edges in zip(choose(edges), other.choose(edges)).map { $0 && $1 } })
     }
 
-    // Of the edges this rule takes, the ones furthest that way: `.of("hole").at(.top)` is the hole's top rim
-    // wherever the hole ends, which `.top` alone can't say when the hole stops inside the solid
+    /// Of the edges this rule takes, the ones furthest that way: `.of("hole").at(.top)` is the hole's top rim
+    /// wherever the hole ends, which `.top` alone can't say when the hole stops inside the solid.
     public func at(_ side: Side) -> Edges {
         let choose = self.choose
         return Edges(all: { edges in
@@ -156,7 +178,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
         })
     }
 
-    // the same rule, without a note when no edge matches: for edges that are only there at some sizes
+    /// The same rule, without a note when no edge matches: for edges that are only there at some sizes.
     public var ifAny: Edges {
         var rule = self
         rule.mayBeNone = true
@@ -215,11 +237,13 @@ final class Tags: @unchecked Sendable {
 }
 
 extension Solid {
-    // Gives the solid a name that edge rules can use after it has been joined or cut: `.of("hole")` takes the
-    // edges along its surface, wherever the sizes put it. It changes nothing else.
-    //
-    //     .subtracting { Cylinder(d: 8, h: 20).tagged("hole") }
-    //     .chamfered(0.5, edges: .of("hole"))
+    /// Gives the solid a name that edge rules can use after it has been joined or cut: `.of("hole")` takes the
+    /// edges along its surface, wherever the sizes put it. It changes nothing else.
+    ///
+    /// ```swift
+    /// .subtracting { Cylinder(d: 8, h: 20).tagged("hole") }
+    /// .chamfered(0.5, edges: .of("hole"))
+    /// ```
     public func tagged(_ name: String) -> Modified {
         Modified(self, { input in
             var r = input
@@ -259,8 +283,8 @@ private struct OldEdges {
 func length(_ v: SIMD3<Double>) -> Double { (v * v).sum().squareRoot() }
 
 extension Solid {
-    // Rounds the chosen edges. A radius that is too big is tried at 75% and 50% before giving up,
-    // with a warning either way, so the rest of the model still shows.
+    /// Rounds the chosen edges. A radius that is too big is tried at 75% and 50% before giving up,
+    /// with a warning either way, so the rest of the model still shows.
     public func rounded(_ radius: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
         Modified(self, { input in
             var r = input
@@ -295,18 +319,22 @@ extension Solid {
 }
 
 extension Solid {
-    // Several radii in one go, for edges that meet: one rounding after the other often fails there.
-    // An edge takes the first radius whose rule it matches.
-    //
-    //     .rounded([(4, strapEdges), (6, .back), (1.5, .front)])
+    /// Several radii in one go, for edges that meet: one rounding after the other often fails there.
+    /// An edge takes the first radius whose rule it matches.
+    ///
+    /// ```swift
+    /// .rounded([(4, strapEdges), (6, .back), (1.5, .front)])
+    /// ```
     public func rounded(_ roundings: [(radius: Double, edges: Edges)], file: String = #fileID, line: Int = #line) -> Modified {
         rounded(firstOf: [roundings], file: file, line: line)
     }
 
-    // The same with other choices to fall back on: the first that works at full size is used, and only the last one is
-    // made smaller. For edges where OpenCascade takes some radii and fails on others close by.
-    //
-    //     .rounded(firstOf: [[(3, sides), (2, tips)], [(3, sides), (1.7, tips)]])
+    /// The same with other choices to fall back on: the first that works at full size is used, and only the last one is
+    /// made smaller. For edges where OpenCascade takes some radii and fails on others close by.
+    ///
+    /// ```swift
+    /// .rounded(firstOf: [[(3, sides), (2, tips)], [(3, sides), (1.7, tips)]])
+    /// ```
     public func rounded(firstOf choices: [[(radius: Double, edges: Edges)]], file: String = #fileID, line: Int = #line) -> Modified {
         func name(_ roundings: [(radius: Double, edges: Edges)]) -> String {
             "Rounding " + roundings.map { "\(($0.radius * 1000).rounded() / 1000)" }.joined(separator: ", ") + " mm"
@@ -350,10 +378,12 @@ extension Solid {
 // MARK: - Chamfers and rounding that changes along the edge
 
 extension Solid {
-    // Bevels the chosen edges at 45°, `size` back from the edge on both faces. Like rounding, a size that is too
-    // big is tried at 75% and 50% first.
-    //
-    //     Box(40, 30, 10).chamfered(1, edges: .top)
+    /// Bevels the chosen edges at 45°, `size` back from the edge on both faces. Like rounding, a size that is too
+    /// big is tried at 75% and 50% first.
+    ///
+    /// ```swift
+    /// Box(40, 30, 10).chamfered(1, edges: .top)
+    /// ```
     public func chamfered(_ size: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
         Modified(self, { input in
             var r = input
@@ -381,9 +411,11 @@ extension Solid {
         }, slow: true)
     }
 
-    // Rounding that grows or shrinks along each edge, from `start` at one end to `end` at the other
-    //
-    //     .rounded(from: 1, to: 4, edges: .vertical.and(.back))
+    /// Rounding that grows or shrinks along each edge, from `start` at one end to `end` at the other.
+    ///
+    /// ```swift
+    /// .rounded(from: 1, to: 4, edges: .vertical.and(.back))
+    /// ```
     public func rounded(from start: Double, to end: Double, edges selector: Edges, file: String = #fileID, line: Int = #line) -> Modified {
         let name = "Rounding \(start) to \(end) mm"
         return Modified(self, { input in

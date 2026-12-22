@@ -2,8 +2,9 @@ import LetCAD
 
 // Nuts and washers stand on z = 0 around the Z axis. A nut's corner points along X, like `Outline.regular`.
 
-// ISO 4032 hex nut, or the thin ISO 4035 one
+/// ISO 4032 hex nut, or the thin ISO 4035 one.
 public struct HexNut: Solid {
+    /// Regular is ISO 4032, thin is ISO 4035.
     public enum Style: Sendable { case regular, thin }
 
     public var thread: Metric
@@ -11,7 +12,7 @@ public struct HexNut: Solid {
 
     public init(_ size: Metric, style: Style = .regular) { (self.thread, self.style) = (size, style) }
 
-    // across flats, and the largest height
+    /// Across flats, and the largest height.
     public static func sizes(_ size: Metric, style: Style = .regular) -> (acrossFlats: Double, height: Double) {
         let (s, m, thin): (Double, Double, Double) = switch size {
         case .m2: (4, 1.6, 1.2)
@@ -39,13 +40,13 @@ public struct HexNut: Solid {
 
 public typealias ISO4032 = HexNut
 
-// ISO 7089 (DIN 125-A) plain washer
+/// ISO 7089 (DIN 125-A) plain washer.
 public struct Washer: Solid {
     public var thread: Metric
 
     public init(_ size: Metric) { self.thread = size }
 
-    // smallest hole, largest outside diameter, thickness
+    /// Smallest hole, largest outside diameter, thickness.
     public static func sizes(_ size: Metric) -> (inner: Double, outer: Double, thickness: Double) {
         switch size {
         case .m2: (2.2, 5, 0.3)
@@ -74,20 +75,20 @@ public typealias ISO7089 = Washer
 
 // MARK: - Heat-set inserts
 
-// A brass insert melted into a printed hole, top flush at z = 0, reaching down `length`. Inserts have no ISO
-// standard: the sizes are the common tapered ones (Ruthex, CNC Kitchen and most others), M2 to M8.
-// The knurl is drawn as a plain cylinder at its outside diameter.
+/// A brass insert melted into a printed hole, top flush at z = 0, reaching down `length`. Inserts have no ISO
+/// standard: the sizes are the common tapered ones (Ruthex, CNC Kitchen and most others), M2 to M8.
+/// The knurl is drawn as a plain cylinder at its outside diameter.
 public struct HeatSetInsert: Solid {
     public var thread: Metric
     public var length: Double
 
-    // the usual length for the size when none is given
+    /// The usual length for the size when none is given.
     public init(_ size: Metric, length: Double? = nil) {
         self.thread = size
         self.length = length ?? Self.sizes(thread)?.length ?? 0
     }
 
-    // outside diameter, usual length, and the hole to print for it
+    /// Outside diameter, usual length, and the hole to print for it.
     public static func sizes(_ size: Metric) -> (outer: Double, length: Double, hole: Double)? {
         switch size {
         case .m2: (3.6, 4, 3.2)

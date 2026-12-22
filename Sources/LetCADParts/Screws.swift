@@ -9,7 +9,7 @@ import LetCAD
 // The thread is left smooth at its nominal diameter, which is what a clearance check needs and builds fast.
 // `threaded: true` cuts a real ISO thread, slow but right for a printed screw or a close look.
 
-// ISO 4762 (DIN 912)
+/// ISO 4762 (DIN 912).
 public struct SocketHeadScrew: Solid {
     public var thread: Metric
     public var length: Double
@@ -19,6 +19,7 @@ public struct SocketHeadScrew: Solid {
         (self.thread, self.length, self.threaded) = (size, length, threaded)
     }
 
+    /// The sizes of a screw's head, in mm.
     public struct Head: Sendable, Equatable {
         public var diameter, height, key, socketDepth: Double
 
@@ -27,7 +28,7 @@ public struct SocketHeadScrew: Solid {
         }
     }
 
-    // largest head diameter, head height, hex key across flats, smallest socket depth
+    /// Largest head diameter, head height, hex key across flats, smallest socket depth.
     public static func head(_ size: Metric) -> Head {
         let (dk, t): (Double, Double) = switch size {
         case .m2: (3.8, 1)
@@ -53,7 +54,7 @@ public struct SocketHeadScrew: Solid {
     }
 }
 
-// ISO 7380-1, M3 and up: the standard has no smaller ones
+/// ISO 7380-1, M3 and up: the standard has no smaller ones.
 public struct ButtonHeadScrew: Solid {
     public var thread: Metric
     public var length: Double
@@ -90,7 +91,7 @@ public struct ButtonHeadScrew: Solid {
     }
 }
 
-// ISO 10642 (DIN 7991), 90° head, M3 and up. `length` is overall, head included
+/// ISO 10642 (DIN 7991), 90° head, M3 and up. `length` is overall, head included.
 public struct CountersunkScrew: Solid {
     public var thread: Metric
     public var length: Double
@@ -100,7 +101,7 @@ public struct CountersunkScrew: Solid {
         (self.thread, self.length, self.threaded) = (size, length, threaded)
     }
 
-    // the head's theoretical sharp diameter, which is what a countersink is cut to
+    /// The head's theoretical sharp diameter, which is what a countersink is cut to.
     public static func head(_ size: Metric) -> SocketHeadScrew.Head? {
         let sizes: (Double, Double, Double, Double)? = switch size {
         case .m2, .m2_5: nil

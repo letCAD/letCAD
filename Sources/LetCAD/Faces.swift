@@ -4,12 +4,15 @@ import OCCTSwift
 // MARK: - Hollow
 
 extension Solid {
-    // OpenCascade's shelling: the outside stays, the inside is taken away leaving walls this thick.
-    // The open sides lose their face, like the top of a cup.
-    //
-    //     Box(60, 40, 25).rounded(3, edges: .vertical).hollow(wall: 2, open: .top)
+    /// OpenCascade's shelling: the outside stays, the inside is taken away leaving walls this thick.
+    /// The open sides lose their face, like the top of a cup.
+    ///
+    /// ```swift
+    /// Box(60, 40, 25).rounded(3, edges: .vertical).hollow(wall: 2, open: .top)
+    /// ```
     public func hollow(wall: Double, open side: Side) -> Modified { hollow(wall: wall, open: [side]) }
 
+    /// Hollows the solid, leaving walls this thick. Without open sides, the room inside is closed.
     public func hollow(wall: Double, open sides: [Side] = []) -> Modified {
         Modified(self, { input in
             var r = input
@@ -86,30 +89,34 @@ func lies(_ face: Face, on side: Side, of b: Extent) -> Bool {
 
 // MARK: - Cutting through a side
 
-// How deep a cut on a side goes
+/// How deep a cut on a side goes.
 public enum Depth: Sendable, ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
-    case wall  // through the wall a `hollow` made, or through everything when there isn't one
-    case all  // through the whole solid
+    /// Through the wall a `hollow` made, or through everything when there isn't one.
+    case wall
+    /// Through the whole solid.
+    case all
     case mm(Double)
 
     public init(floatLiteral value: Double) { self = .mm(value) }
     public init(integerLiteral value: Int) { self = .mm(Double(value)) }
 }
 
-// Where the profiles' x and y are measured from, on the side they're cut through
+/// Where the profiles' x and y are measured from, on the side they're cut through.
 public enum Origin: Sendable {
     case center, bottom, top, left, right
 }
 
 extension Solid {
-    // Cuts the profiles through a side, drawn as you look at that side from outside: x to the right, y up.
-    // On the top, y is towards the back; on the bottom, towards the front.
-    //
-    //     .cut(on: .front, from: .bottom) {
-    //         Slot(9, 3.5).at(y: 6)  // a USB-C port, 6 mm up from the bottom of the front, centred across it
-    //     }
-    //
-    // The side is the solid's bounding box side, so it stays right when sizes change.
+    /// Cuts the profiles through a side, drawn as you look at that side from outside: x to the right, y up.
+    /// On the top, y is towards the back; on the bottom, towards the front.
+    ///
+    /// ```swift
+    /// .cut(on: .front, from: .bottom) {
+    ///     Slot(9, 3.5).at(y: 6)  // a USB-C port, 6 mm up from the bottom of the front, centred across it
+    /// }
+    /// ```
+    ///
+    /// The side is the solid's bounding box side, so it stays right when sizes change.
     public func cut(on side: Side, from origin: Origin = .center, depth: Depth = .wall,
                     @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let drawn = profiles()
@@ -228,7 +235,7 @@ struct SideFrame {
 
 // MARK: - Profiles
 
-// A flat outline cut through a side
+/// A flat outline cut through a side.
 public protocol Profile: CustomStringConvertible {}
 
 protocol ProfilePrimitive {
@@ -257,6 +264,7 @@ extension Profile {
 // upright blocks stand on z = 0, a tool goes from -depth to the margin above
 private func upright(_ node: SketchNode, depth: Double) -> SketchNode { node.placed(.translation(SIMD3(0, 0, -depth))) }
 
+/// Collects the profiles written in a closure.
 @resultBuilder
 public enum ProfileBuilder {
     public static func buildExpression(_ profile: some Profile) -> [any Profile] { [profile] }
@@ -267,8 +275,10 @@ public enum ProfileBuilder {
     public static func buildArray(_ parts: [[any Profile]]) -> [any Profile] { parts.flatMap { $0 } }
 }
 
+/// A rectangle centred on the origin: `Rectangle(30, 20)`.
 public struct Rectangle: Profile, ProfilePrimitive {
     public var width, height: Double
+    /// `width` across and `height` up.
     public init(_ width: Double, _ height: Double) { (self.width, self.height) = (width, height) }
     public var description: String { "Rectangle \(width) x \(height)" }
 
@@ -289,9 +299,12 @@ public struct Rectangle: Profile, ProfilePrimitive {
     func contour() -> [Contour] { outline?.contour() ?? [] }
 }
 
+/// A circle centred on the origin: `Circle(d: 6)`, or `Circle(r: 3)`.
 public struct Circle: Profile, ProfilePrimitive {
     public var diameter: Double
+    /// A circle by its diameter.
     public init(d diameter: Double) { self.diameter = diameter }
+    /// A circle by its radius.
     public init(r radius: Double) { diameter = radius * 2 }
     public var description: String { "Circle ⌀\(diameter)" }
 
@@ -314,9 +327,10 @@ public struct Circle: Profile, ProfilePrimitive {
     }
 }
 
-// a rectangle with round ends, `length` across and `width` up; turn it with `.rotated(90)`
+/// A rectangle with round ends, `length` across and `width` up; turn it with `.rotated(90)`.
 public struct Slot: Profile, ProfilePrimitive {
     public var length, width: Double
+    /// `length` across, round ends included, and `width` up.
     public init(_ length: Double, _ width: Double) { (self.length, self.width) = (length, width) }
     public var description: String { "Slot \(length) x \(width)" }
 
@@ -346,7 +360,7 @@ public struct Slot: Profile, ProfilePrimitive {
     func contour() -> [Contour] { outline?.contour() ?? [] }
 }
 
-// a profile moved and turned on its side
+/// A profile moved and turned on its side.
 public struct PlacedProfile: Profile, ProfilePrimitive {
     let profile: any Profile
     let x, y, degrees: Double
@@ -378,20 +392,22 @@ public struct PlacedProfile: Profile, ProfilePrimitive {
 }
 
 extension Profile {
-    // where its centre goes, from the origin chosen in `cut(on:from:)`
+    /// Where its centre goes, from the origin chosen in `cut(on:from:)`.
     public func at(x: Double = 0, y: Double = 0) -> PlacedProfile { PlacedProfile(profile: self, x: x, y: y, degrees: 0) }
 
-    // turned counterclockwise as you look at the side
+    /// Turned counterclockwise as you look at the side.
     public func rotated(_ degrees: Double) -> PlacedProfile { PlacedProfile(profile: self, x: 0, y: 0, degrees: degrees) }
 }
 
 // MARK: - Draft
 
 extension Solid {
-    // Tilts the upright sides inward going up, by `degrees`, so a moulded or cast part comes out of its mould.
-    // The sides keep their size at the bottom of the solid, or at the height `from`.
-    //
-    //     Box(40, 30, 20).drafted(2)
+    /// Tilts the upright sides inward going up, by `degrees`, so a moulded or cast part comes out of its mould.
+    /// The sides keep their size at the bottom of the solid, or at the height `from`.
+    ///
+    /// ```swift
+    /// Box(40, 30, 20).drafted(2)
+    /// ```
     public func drafted(_ degrees: Double, from neutral: Double? = nil) -> Modified {
         let name = "Draft of \(degrees)°"
         return Modified(self, { input in

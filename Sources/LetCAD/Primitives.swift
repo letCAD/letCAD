@@ -5,13 +5,21 @@ import OCCTSwift
 // Every building block is centred on the Z axis and stands on z = 0, except the sphere, which is centred
 // on the origin. Sizes are along X, Y and Z: width, depth, height.
 
+/// A box, centred on the Z axis and standing on z = 0.
+///
+/// ```swift
+/// Box(60)          // a cube
+/// Box(60, 40, 25)  // width, depth and height
+/// ```
 public struct Box: Solid, Primitive {
     public typealias Body = Never
     public var width, depth, height: Double
 
-    // a cube
+    /// A cube.
     public init(_ size: Double) { (width, depth, height) = (size, size, size) }
-    public init(_ size: SIMD3<Double>) { (width, depth, height) = (size.x, size.y, size.z) }  // around something measured: Box(content.size + 2)
+    /// Around something measured: Box(content.size + 2).
+    public init(_ size: SIMD3<Double>) { (width, depth, height) = (size.x, size.y, size.z) }
+    /// A box by its width along X, depth along Y and height along Z.
     public init(_ width: Double, _ depth: Double, _ height: Double) { (self.width, self.depth, self.height) = (width, depth, height) }
 
     func render() -> Rendered {
@@ -22,11 +30,18 @@ public struct Box: Solid, Primitive {
     func sketch() -> Sketched { block("Box", [width, depth, height], .box(SIMD3(width, depth, height), .none)) }
 }
 
+/// A cylinder around the Z axis, standing on z = 0.
+///
+/// ```swift
+/// Cylinder(d: 33.3, h: 59.4)  // d: is a diameter, r: a radius
+/// ```
 public struct Cylinder: Solid, Primitive {
     public typealias Body = Never
     public var diameter, height: Double
 
+    /// A cylinder by its diameter.
     public init(d diameter: Double, h height: Double) { (self.diameter, self.height) = (diameter, height) }
+    /// A cylinder by its radius.
     public init(r radius: Double, h height: Double) { (diameter, self.height) = (radius * 2, height) }
 
     func render() -> Rendered {
@@ -36,11 +51,12 @@ public struct Cylinder: Solid, Primitive {
     func sketch() -> Sketched { block("Cylinder", [diameter, height], .cylinder(radius: diameter / 2, height: height, .none)) }
 }
 
-// from one diameter at the bottom to another at the top, 0 for a point
+/// From one diameter at the bottom to another at the top, 0 for a point.
 public struct Cone: Solid, Primitive {
     public typealias Body = Never
     public var bottom, top, height: Double
 
+    /// From the diameter `d1` at the bottom to `d2` at the top.
     public init(d1 bottom: Double, d2 top: Double, h height: Double) { (self.bottom, self.top, self.height) = (bottom, top, height) }
 
     func render() -> Rendered {
@@ -54,11 +70,14 @@ public struct Cone: Solid, Primitive {
     }
 }
 
+/// A sphere centred on the origin, so half of it is below z = 0.
 public struct Sphere: Solid, Primitive {
     public typealias Body = Never
     public var diameter: Double
 
+    /// A sphere by its diameter.
     public init(d diameter: Double) { self.diameter = diameter }
+    /// A sphere by its radius.
     public init(r radius: Double) { diameter = radius * 2 }
 
     func render() -> Rendered {
@@ -80,9 +99,11 @@ func made(_ what: String, _ shape: Shape?) -> Rendered {
     return Rendered(solids: [shape])
 }
 
-// Nothing, with a warning: for a size a parts library doesn't have, so the rest of the model still shows and says why.
-//
-//     Unavailable("Bearing 6305 is not in the table")
+/// Nothing, with a warning: for a size a parts library doesn't have, so the rest of the model still shows and says why.
+///
+/// ```swift
+/// Unavailable("Bearing 6305 is not in the table")
+/// ```
 public struct Unavailable: Solid, Primitive {
     public typealias Body = Never
     public var message: String
