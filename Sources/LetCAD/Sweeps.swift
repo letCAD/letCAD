@@ -41,11 +41,11 @@ public struct Revolved: Solid, Primitive {
 
     func sketch() -> Sketched {
         if let problem { return Sketched(issues: [problem]) }
-        let turned = { (points: [SIMD2<Double>]) in SketchNode.revolved(points, degrees: min(degrees, 360)) }
+        let turned = { (contour: Contour) in SketchNode.revolved(contour.outer, degrees: min(degrees, 360), curved: contour.curved[0]) }
         // a hole is turned all the way, or a part turn would have a thin skin over its ends
         let pieces = profile.contours.map { contour -> SketchNode in
-            guard let holes = Sketched.union(contour.holes.map { .revolved($0, degrees: 360) }) else { return turned(contour.outer) }
-            return .subtract(turned(contour.outer), holes)
+            guard let holes = Sketched.union(zip(contour.holes, contour.curved.dropFirst()).map { .revolved($0, degrees: 360, curved: $1) }) else { return turned(contour) }
+            return .subtract(turned(contour), holes)
         }
         guard let node = Sketched.union(pieces) else { return Sketched(issues: profile.notes + ["\(profile) turned \(degrees)° could not be made"]) }
         return Sketched(solids: [node], issues: profile.notes)

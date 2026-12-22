@@ -134,7 +134,7 @@ public struct Outline: Profile, ProfilePrimitive {
 
     func preview(depth: Double) -> SketchNode? {
         guard segments.count > 1 else { return nil }
-        return SketchNode.extruded(points, height: depth + SideFrame.margin).placed(.translation(SIMD3(0, 0, -depth)))
+        return SketchNode.extruded(points, height: depth + SideFrame.margin, curved: curved).placed(.translation(SIMD3(0, 0, -depth)))
     }
 
     func flatten() -> Flat {
@@ -142,7 +142,24 @@ public struct Outline: Profile, ProfilePrimitive {
         return Flat(faces: [wire(at: 0).flatMap { Shape.face(from: $0) }].compactMap { $0 }, issues: issues)
     }
 
-    func contour() -> [Contour] { solved && segments.count > 1 ? [Contour(outer: points)] : [] }
+    func contour() -> [Contour] { solved && segments.count > 1 ? [Contour(outer: points, curved: [curved])] : [] }
+
+    // which of the lines between `points` stand for a curve
+    var curved: Set<Int> {
+        var all: Set<Int> = [], at = 0
+        for segment in segments {
+            let count = switch segment {
+            case .line, .corner: 1
+            case .arc: Outline.arcSteps
+            case .curve: 8
+            }
+            if count > 1 { all.formUnion(at..<at + count) }
+            at += count
+        }
+        return all
+    }
+
+    private static let arcSteps = 24
 
     // the outline as straight lines, for the preview: as many for every outline with the same segments, so a loft can pair them
     var points: [SIMD2<Double>] {
@@ -153,7 +170,7 @@ public struct Outline: Profile, ProfilePrimitive {
             switch segment {
             case .line, .corner: break
             case .arc(let middle, let p):
-                list += Outline.arc(at, middle, p, steps: 24).dropFirst().dropLast()
+                list += Outline.arc(at, middle, p, steps: Outline.arcSteps).dropFirst().dropLast()
             case .curve(let a, let b, let p):
                 for i in 1..<8 {
                     let t = Double(i) / 8, u = 1 - t

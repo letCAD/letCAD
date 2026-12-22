@@ -39,7 +39,7 @@ extension Solid {
         }, preview: { input in
             var r = input
             guard let node = r.fused() else { return r }
-            if !node.isBlock { r.issues.append("Hollowing is approximate in the instant preview") }
+            if !node.isBlock { r.unsure = true; r.issues.append("Hollowing is approximate in the instant preview") }
             r.solids = [.shell(wall: wall, open: sides, node)]
             r.wall = wall
             return r
@@ -421,6 +421,7 @@ extension Solid {
         }, preview: { input in
             var r = input
             r.issues.append("\(name) is shown upright in the instant preview")
+            r.unsure = true
             return r
         }, slow: true)
     }

@@ -226,7 +226,11 @@ extension Solid {
             guard let shape = r.fused() else { return r }
             r.tags.append(Tag(name: name, shape: shape))
             return r
-        }, preview: { $0 })
+        }, preview: { input in
+            var r = input
+            if let node = r.fused() { r.tags.append(SketchTag(name: name, node: node)) }
+            return r
+        })
     }
 }
 
@@ -283,6 +287,7 @@ extension Solid {
                 r.solids = [done]
             } else {
                 r.issues.append("Rounding \(radius) mm: these edges are shown sharp in the instant preview")
+                r.unsure = true
             }
             return r
         }, slow: true)
@@ -335,6 +340,7 @@ extension Solid {
             var r = input
             if let first = choices.first, first.contains(where: { $0.radius > 0 }) {
                 r.issues.append("\(name(first)): these edges are shown sharp in the instant preview")
+                r.unsure = true
             }
             return r
         }, slow: true)
@@ -370,7 +376,7 @@ extension Solid {
             return r
         }, preview: { input in
             var r = input
-            if size > 0 { r.issues.append("Chamfering \(size) mm: these edges are shown sharp in the instant preview") }
+            if size > 0 { r.unsure = true; r.issues.append("Chamfering \(size) mm: these edges are shown sharp in the instant preview") }
             return r
         }, slow: true)
     }
@@ -402,6 +408,7 @@ extension Solid {
         }, preview: { input in
             var r = input
             r.issues.append("\(name): these edges are shown sharp in the instant preview")
+            r.unsure = true
             return r
         }, slow: true)
     }

@@ -42,7 +42,7 @@ public struct Text: Profile, ProfilePrimitive {
         })
     }
 
-    func contour() -> [Contour] { islands.map { Contour(outer: $0.outer.points, holes: $0.holes.map(\.points)) } }
+    func contour() -> [Contour] { islands.map { Contour(outer: $0.outer.points, holes: $0.holes.map(\.points), curved: [$0.outer.curved] + $0.holes.map(\.curved)) } }
 
     func tool(depth: Double) -> Shape? {
         let letters = islands.compactMap { island -> Shape? in
@@ -58,9 +58,9 @@ public struct Text: Profile, ProfilePrimitive {
     func preview(depth: Double) -> SketchNode? {
         let h = depth + SideFrame.margin
         let letters = islands.map { island -> SketchNode in
-            let solid = SketchNode.extruded(island.outer.points, height: h)
+            let solid = SketchNode.extruded(island.outer.points, height: h, curved: island.outer.curved)
             guard !island.holes.isEmpty else { return solid }
-            return .subtract(solid, .union(island.holes.map { .extruded($0.points, height: h + 2).placed(.translation(SIMD3(0, 0, -1))) }))
+            return .subtract(solid, .union(island.holes.map { .extruded($0.points, height: h + 2, curved: $0.curved).placed(.translation(SIMD3(0, 0, -1))) }))
         }
         guard !letters.isEmpty else { return nil }
         return Sketched.union(letters)?.placed(.translation(SIMD3(0, 0, -depth)))

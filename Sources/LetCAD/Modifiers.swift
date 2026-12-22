@@ -119,7 +119,11 @@ extension Solid {
             guard let shape = r.fused() else { return r }
             if let done = shape.unified() { r.solids = [done] } else { r.issues.append("Removing the seams failed, they are still there") }
             return r
-        }, preview: { $0 }, slow: true)
+        }, preview: { input in
+            var r = input
+            r.unsure = true  // faces that were apart are one now
+            return r
+        }, slow: true)
     }
 }
 
@@ -189,6 +193,7 @@ extension Solid {
         }, preview: { input in
             var r = input
             r.issues.append("\(step) is not in the instant preview")
+            r.unsure = true
             return r
         })
     }

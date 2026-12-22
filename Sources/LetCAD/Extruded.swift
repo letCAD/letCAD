@@ -148,11 +148,29 @@ public struct ExtrudedUpTo: Solid, Primitive {
         return r
     }
 
-    // where it ends isn't known without building it
+    // up to one flat face when that is all there is above the sketch. Otherwise where it ends isn't known without building it
     func sketch() -> Sketched {
+        if let post = straight() { return post }
         let made = render()
         guard let shape = made.solids.first, let b = shape.tightBounds else { return Sketched(issues: made.issues) }
         return Sketched(solids: [.opaque(Extent(b))], issues: made.issues + ["\(what) is shown from the last build"])
+    }
+
+    private func straight() -> Sketched? {
+        var other = sketched(target)
+        other.solids += other.parts.map(\.node)
+        let points = profile.contours.flatMap(\.outer)
+        guard !points.isEmpty, !other.unsure, let node = other.fused(), let plane = BlockTree(node)?.ceiling(over: points) else { return nil }
+        // as high as it goes, less what is over the plane
+        let heights = points.map { plane.height(over: $0) }
+        guard let high = heights.max(), let low = heights.min(), var post = profile.sketchTool(depth: high - SideFrame.margin)?
+            .placed(.translation(SIMD3(0, 0, high - SideFrame.margin))) else { return nil }
+        if high - low > 1e-9, let b = post.bounds(.identity) {
+            let far = 2 * length(b.size) + 2, middle = SIMD2(b.center.x, b.center.y)
+            let over = Plane(at: SIMD3(middle.x, middle.y, plane.height(over: middle)), facing: -plane.normal)
+            post = .subtract(post, SketchNode.box(SIMD3(far, far, far), .none).placed(over.rigid))
+        }
+        return Sketched(solids: [post], issues: profile.notes + other.issues)
     }
 }
 
