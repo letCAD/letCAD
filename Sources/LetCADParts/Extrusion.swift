@@ -1,11 +1,14 @@
 import LetCAD
 
-// T-slot aluminium extrusion of the 20 series (2020, 2040, 2060, 2080), slot 6, standing on z = 0 and going up
-// `length`. The outside, the slot opening, the lip and the M5 bore are the standard sizes; the cavity behind
-// the slot is drawn simplified, with straight 45° flanks.
-//
-//     Extrusion(.p2040, length: 300).rotated(90, around: .y)   // lying along X
+/// T-slot aluminium extrusion of the 20 series (2020, 2040, 2060, 2080), slot 6, standing on z = 0 and going up
+/// `length`. The outside, the slot opening, the lip and the M5 bore are the standard sizes; the cavity behind
+/// the slot is drawn simplified, with straight 45° flanks.
+///
+/// ```swift
+/// Extrusion(.p2040, length: 300).rotated(90, around: .y)   // lying along X
+/// ```
 public struct Extrusion: Solid {
+    /// The profile, by its outside size: `.p2040` is 20 x 40 mm.
     public enum Size: Sendable, CaseIterable {
         case p2020, p2040, p2060, p2080
 
@@ -19,17 +22,24 @@ public struct Extrusion: Solid {
         }
     }
 
-    public static let grid: Double = 20  // the size of one square
+    /// The size of one square.
+    public static let grid: Double = 20
     public static let slotOpening: Double = 6.2
-    public static let lip: Double = 1.8  // how thick the face is at the slot
-    public static let slotDepth: Double = 6.1  // from the face to the bottom of the cavity
-    public static let cavityWidth: Double = 11  // behind the lip, where a T-nut turns
-    public static let bore: Double = 4.2  // the centre hole, tapped M5
-    public static let bolt = Metric.m5  // the screws and T-nuts it takes
+    /// How thick the face is at the slot.
+    public static let lip: Double = 1.8
+    /// From the face to the bottom of the cavity.
+    public static let slotDepth: Double = 6.1
+    /// Behind the lip, where a T-nut turns.
+    public static let cavityWidth: Double = 11
+    /// The centre hole, tapped M5.
+    public static let bore: Double = 4.2
+    /// The screws and T-nuts it takes.
+    public static let bolt = Metric.m5
 
     public var profile: Size
     public var length: Double
 
+    /// A length of extrusion, standing on z = 0.
     public init(_ profile: Size, length: Double) { (self.profile, self.length) = (profile, length) }
 
     public var width: Double { Self.grid }

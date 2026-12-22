@@ -1,23 +1,27 @@
 import OCCTSwift
 
-// Something with a shape, described the way SwiftUI describes a view: a struct whose `body` is made of
-// other solids. Box, Cylinder, Stack and the rest are the building blocks; your own types combine them.
-//
-//     struct Battery: Solid {
-//         var body: some Solid {
-//             Stack(.up) {
-//                 Cylinder(d: 33.3, h: 59.4)
-//                 Cylinder(d: 8, h: 2.1)
-//             }
-//         }
-//     }
-//
-// Everything is in mm, Z is up, and the front is the side facing -Y.
+/// Something with a shape, described the way SwiftUI describes a view: a struct whose `body` is made of
+/// other solids. Box, Cylinder, Stack and the rest are the building blocks; your own types combine them.
+///
+/// ```swift
+/// struct Battery: Solid {
+///     var body: some Solid {
+///         Stack(.up) {
+///             Cylinder(d: 33.3, h: 59.4)
+///             Cylinder(d: 8, h: 2.1)
+///         }
+///     }
+/// }
+/// ```
+///
+/// Everything is in mm, Z is up, and the front is the side facing -Y.
 public protocol Solid {
     associatedtype Body: Solid
     associatedtype ColorValue: SolidColor = Color
+    /// What it is made of. Solids written one after the other are joined.
     @SolidBuilder var body: Body { get }
-    var color: ColorValue { get }  // what it is shown in, `.automatic` unless the struct gives one, see Color
+    /// What it is shown in, `.automatic` unless the struct gives one, see Color.
+    var color: ColorValue { get }
 }
 
 // The building blocks have no body: they make their geometry directly
@@ -57,8 +61,8 @@ func typeName(of solid: any Solid) -> String {
 
 // MARK: - Result builder
 
-// Several solids written one after the other are joined into one, like OpenSCAD and Cadova do.
-// `if`, `if let`, `switch` and `for` work as in SwiftUI.
+/// Several solids written one after the other are joined into one, like OpenSCAD and Cadova do.
+/// `if`, `if let`, `switch` and `for` work as in SwiftUI.
 @resultBuilder
 public enum SolidBuilder {
     public static func buildExpression(_ solid: some Solid) -> [any Solid] { [solid] }
@@ -71,11 +75,12 @@ public enum SolidBuilder {
     public static func buildFinalResult(_ parts: [any Solid]) -> Group { Group(parts) }
 }
 
-// Solids side by side, joined into one. A `Stack` places them, a `Group` leaves them where they are
+/// Solids side by side, joined into one. A `Stack` places them, a `Group` leaves them where they are.
 public struct Group: Solid, Primitive {
     public typealias Body = Never
     let children: [any Solid]
 
+    /// Joins the solids written in the closure.
     public init(@SolidBuilder _ content: () -> Group) { children = content().children }
     init(_ children: [any Solid]) { self.children = children }
 
@@ -122,9 +127,9 @@ extension Optional: Primitive where Wrapped: Solid {
 }
 
 extension Solid {
-    // Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong.
-    // A draft leaves out threads, the slowest step, for a quick look. `only` leaves out the solids of an assembly that
-    // make none of the parts named
+    /// Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong.
+    /// A draft leaves out threads, the slowest step, for a quick look. `only` leaves out the solids of an assembly that
+    /// make none of the parts named.
     public func build(draft: Bool = false, only: Set<String>? = nil) -> Built {
         let r = Building.$isDraft.withValue(draft) { Building.$only.withValue(only) { LetCAD.render(self) } }
         var built = Built(parts: r.parts, issues: r.issues)
@@ -136,20 +141,23 @@ extension Solid {
         return built
     }
 
-    // All of it as one OCCTSwift shape, named parts and ghosts included, nil when there is nothing
+    /// All of it as one OCCTSwift shape, named parts and ghosts included, nil when there is nothing.
     public var shape: Shape? {
         let r = LetCAD.render(self)
         return fuse(r.solids + r.parts.map(\.shape)).shape
     }
 }
 
-// A named piece of the result
+/// A named piece of the result.
 public struct Part {
     public var name: String
     public var shape: Shape
-    public var ghost = false  // shown, but not made: a battery, a board, a screw
-    public var color: Int?  // 0xRRGGBB
-    public var owner: String?  // the struct it is made by, nil for a bare shape
+    /// Shown, but not made: a battery, a board, a screw.
+    public var ghost = false
+    /// 0xRRGGBB.
+    public var color: Int?
+    /// The struct it is made by, nil for a bare shape.
+    public var owner: String?
     var isNamedByType = false  // not by `.part`, see Parts
     var isApart = false  // in `Parts`, so what holds it doesn't paint it
 
@@ -158,14 +166,18 @@ public struct Part {
     }
 }
 
+/// What `build()` makes: the parts by name, and what went wrong.
 public struct Built {
+    /// Every part, ghosts included.
     public var parts: [Part]
-    public var issues: [String]  // what could not be done, the model was made without it
+    /// What could not be done, the model was made without it.
+    public var issues: [String]
 
-    // the parts that are made, and the ghosts, in the shape letCAD Studio's Assembly takes
+    /// The parts that are made, and the ghosts, in the shape letCAD Studio's Assembly takes.
     public var printed: [(name: String, shape: Shape)] { parts.filter { !$0.ghost }.map { ($0.name, $0.shape) } }
     public var ghosts: [(name: String, shape: Shape)] { parts.filter(\.ghost).map { ($0.name, $0.shape) } }
 
+    /// The shape of the part with this name.
     public subscript(_ name: String) -> Shape? { parts.first { $0.name == name }?.shape }
 }
 

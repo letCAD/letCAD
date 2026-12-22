@@ -3,16 +3,21 @@ import OCCTSwift
 
 // MARK: - Planes
 
-// Somewhere to draw: x to the right and y up as you look at the plane from the side it faces.
-//
-//     Plane(at: [0, 0, 20], facing: [1, 0, 1])  // tilted 45°, looking up and to the right
-//
-// `up` says which way y goes. Without it, y goes as far up as the plane allows, and to the back on a level one, so a plane
-// facing the front is drawn on like `.cut(on: .front)`.
+/// Somewhere to draw: x to the right and y up as you look at the plane from the side it faces.
+///
+/// ```swift
+/// Plane(at: [0, 0, 20], facing: [1, 0, 1])  // tilted 45°, looking up and to the right
+/// ```
+///
+/// `up` says which way y goes. Without it, y goes as far up as the plane allows, and to the back on a level one, so a plane
+/// facing the front is drawn on like `.cut(on: .front)`.
 public struct Plane: Sendable {
+    /// Where x = y = 0 is.
     public let origin: SIMD3<Double>
+    /// Where x and y go, and which way the plane faces.
     public let right, up, normal: SIMD3<Double>
 
+    /// A plane through `origin`, facing `normal`.
     public init(at origin: SIMD3<Double> = .zero, facing normal: SIMD3<Double>, up: SIMD3<Double>? = nil) {
         let n = length(normal) > 1e-9 ? normal / length(normal) : SIMD3(0, 0, 1)
         // what is left of a direction in the plane
@@ -25,6 +30,7 @@ public struct Plane: Sendable {
         right = SIMD3(v.y * n.z - v.z * n.y, v.z * n.x - v.x * n.z, v.x * n.y - v.y * n.x)
     }
 
+    /// A plane through `origin`, facing the same way as a side.
     public init(at origin: SIMD3<Double> = .zero, facing side: Side) { self.init(at: origin, facing: side.normal) }
 
     // from the ground to here: x to the right, y up, z out of the plane
@@ -48,9 +54,11 @@ extension Shape {
 }
 
 extension Solid {
-    // moved from the ground onto a plane: what stood on z = 0 now stands on it
-    //
-    //     Text("UP", size: 6).extruded(h: 1).placed(on: Plane(at: [0, -10, 5], facing: [0, -1, 1]))
+    /// Moved from the ground onto a plane: what stood on z = 0 now stands on it.
+    ///
+    /// ```swift
+    /// Text("UP", size: 6).extruded(h: 1).placed(on: Plane(at: [0, -10, 5], facing: [0, -1, 1]))
+    /// ```
     public func placed(on plane: Plane) -> Modified {
         Modified(self, { $0.map("Placing") { $0.moved(by: plane.rigid) } }, preview: { $0.placed(plane.rigid) })
     }
@@ -58,18 +66,23 @@ extension Solid {
 
 // MARK: - Faces by rule
 
-// Which flat face of a solid to draw on, by what it is rather than by number, so it stays right when the sizes change:
-//
-//     .cut(onFace: .sloped, depth: 2) { Text("OPEN") }
-//     .extrude(onFace: .facing([1, 0, 1]), h: 3) { Circle(d: 8) }
-//     .cut(onFace: .of("boss").at(.top)) { Circle(d: 3) }
-//
-// The rule must take one face. When it takes several, the largest is drawn on, with a note.
+/// Which flat face of a solid to draw on, by what it is rather than by number, so it stays right when the sizes change:
+///
+/// ```swift
+/// .cut(onFace: .sloped, depth: 2) { Text("OPEN") }
+/// .extrude(onFace: .facing([1, 0, 1]), h: 3) { Circle(d: 8) }
+/// .cut(onFace: .of("boss").at(.top)) { Circle(d: 3) }
+/// ```
+///
+/// The rule must take one face. When it takes several, the largest is drawn on, with a note.
 public struct Faces: Sendable {
-    // what a rule sees of a flat face
+    /// What a rule sees of a flat face.
     public struct Face: Sendable {
-        public let normal: SIMD3<Double>  // out of the solid
-        public let center: SIMD3<Double>  // the middle of the face, where x = y = 0 when you draw on it
+        /// Out of the solid.
+        public let normal: SIMD3<Double>
+        /// The middle of the face, where x = y = 0 when you draw on it.
+        public let center: SIMD3<Double>
+        /// In mm².
         public let area: Double
         let onBox: Set<Side>  // the sides of the solid's bounding box it lies in
         let tags: Set<String>
@@ -80,31 +93,34 @@ public struct Faces: Sendable {
 
     init(needs: FaceNeeds = FaceNeeds(), choosing choose: @escaping @Sendable ([Face]) -> [Bool]) { (self.choose, self.needs) = (choose, needs) }
     init(needs: FaceNeeds, _ test: @escaping @Sendable (Face) -> Bool) { self.init(needs: needs, choosing: { $0.map(test) }) }
+    /// A rule of your own, asked about each flat face.
     public init(_ test: @escaping @Sendable (Face) -> Bool) { self.init(needs: FaceNeeds(), test) }
 
     // a rule that only asks which way the face looks
     private init(looking test: @escaping @Sendable (SIMD3<Double>) -> Bool) { self.init(needs: FaceNeeds(normal: test, box: false)) { test($0.normal) } }
 
-    // facing exactly this way, wherever they are
+    /// Facing exactly this way, wherever they are.
     public static func facing(_ direction: SIMD3<Double>) -> Faces {
         Faces(looking: { (($0 * direction).sum() / max(length(direction), 1e-9)) > 1 - 1e-6 })
     }
+    /// Facing the same way as a side, wherever they are.
     public static func facing(_ side: Side) -> Faces { facing(side.normal) }
 
-    // lying in that side of the solid's bounding box, as `cut(on:)` draws on
+    /// Lying in that side of the solid's bounding box, as `cut(on:)` draws on.
     public static func on(_ side: Side) -> Faces { Faces(needs: FaceNeeds(normal: { ($0 * side.normal).sum() > 1 - 1e-3 })) { $0.onBox.contains(side) } }
 
-    // neither upright nor level
+    /// Neither upright nor level.
     public static let sloped = Faces(looking: { abs($0.z) > 1e-6 && abs($0.z) < 1 - 1e-6 })
 
-    // on the surface of a solid marked `.tagged(name)`
+    /// On the surface of a solid marked `.tagged(name)`.
     public static func of(_ tag: String) -> Faces { Faces(needs: FaceNeeds(box: false, tags: [tag])) { $0.tags.contains(tag) } }
 
+    /// Both rules at once.
     public func and(_ other: Faces) -> Faces {
         Faces(needs: needs.and(other.needs), choosing: { faces in zip(choose(faces), other.choose(faces)).map { $0 && $1 } })
     }
 
-    // of the faces this rule takes, those furthest that way
+    /// Of the faces this rule takes, those furthest that way.
     public func at(_ side: Side) -> Faces {
         Faces(needs: needs, choosing: { faces in
             let taken = choose(faces)
@@ -143,8 +159,8 @@ public struct Faces: Sendable {
 }
 
 extension Solid {
-    // Cuts the profiles into one flat face, sloped or not, from its middle and straight into it. Like `cut(on:)`, through the
-    // wall of a hollow by default
+    /// Cuts the profiles into one flat face, sloped or not, from its middle and straight into it. Like `cut(on:)`, through the
+    /// wall of a hollow by default.
     public func cut(onFace rule: Faces, depth: Depth = .wall, @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let drawn = profiles(), step = "Cutting into a face"
         func reach(_ bounds: Extent?, _ wall: Double?) -> Double {
@@ -174,7 +190,7 @@ extension Solid {
         })
     }
 
-    // Raises the profiles from one flat face, sloped or not, from its middle and straight out of it
+    /// Raises the profiles from one flat face, sloped or not, from its middle and straight out of it.
     public func extrude(onFace rule: Faces, h height: Double, twist: Double = 0, scale: Double = 1,
                         @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let raised = Group(profiles().map { Extruded(any: $0, height, twist, scale, false) }), step = "Raising from a face"
@@ -211,12 +227,14 @@ extension Solid {
         })
     }
 
-    // Raises the profiles from a side, the opposite of `cut(on:)` and drawn the same way: as you look at that side from outside,
-    // x to the right, y up.
-    //
-    //     Box(60, 40, 25).extrude(on: .front, h: 1) { Text("C2C", size: 10) }
-    //
-    // The side is the solid's bounding box side, so on a round one only what touches it holds on: use `adding` there.
+    /// Raises the profiles from a side, the opposite of `cut(on:)` and drawn the same way: as you look at that side from outside,
+    /// x to the right, y up.
+    ///
+    /// ```swift
+    /// Box(60, 40, 25).extrude(on: .front, h: 1) { Text("letCAD", size: 10) }
+    /// ```
+    ///
+    /// The side is the solid's bounding box side, so on a round one only what touches it holds on: use `adding` there.
     public func extrude(on side: Side, from origin: Origin = .center, h height: Double, twist: Double = 0, scale: Double = 1,
                         @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let raised = Group(profiles().map { Extruded(any: $0, height, twist, scale, false) })
@@ -267,9 +285,11 @@ extension Rendered {
 // MARK: - Sketches from solids
 
 extension Solid {
-    // The solid sliced by a plane, as a sketch drawn on it. A slice is made with OpenCascade, so the instant preview waits for it
-    //
-    //     bottle.section(z: 40).offset(by: 0.3).extruded(h: 10)  // a sleeve's inside, for the bottle at that height
+    /// The solid sliced by a plane, as a sketch drawn on it. A slice is made with OpenCascade, so the instant preview waits for it.
+    ///
+    /// ```swift
+    /// bottle.section(z: 40).offset(by: 0.3).extruded(h: 10)  // a sleeve's inside, for the bottle at that height
+    /// ```
     public func section(on plane: Plane) -> ModifiedProfile {
         ModifiedProfile("Section") {
             var r = LetCAD.render(self)
@@ -283,11 +303,14 @@ extension Solid {
         }
     }
 
+    /// The solid sliced level at this height, as a sketch.
     public func section(z height: Double) -> ModifiedProfile { section(on: Plane(at: SIMD3(0, 0, height), facing: .top)) }
 
-    // The outline of one flat face, holes included, as a sketch around the face's middle: a gasket, a lid that fits
-    //
-    //     box.outline(ofFace: .on(.top)).offset(by: -0.2).extruded(h: 1)
+    /// The outline of one flat face, holes included, as a sketch around the face's middle: a gasket, a lid that fits.
+    ///
+    /// ```swift
+    /// box.outline(ofFace: .on(.top)).offset(by: -0.2).extruded(h: 1)
+    /// ```
     public func outline(ofFace rule: Faces) -> ModifiedProfile {
         ModifiedProfile("Outline of a face") {
             var r = LetCAD.render(self)

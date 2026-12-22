@@ -1,8 +1,8 @@
-// Whole numbers in a model are sizes like any other: `let side = 34` is the Double 34.0, as `let side = 34.0` is, and
-// `35 / 2` is 17.5. Swift takes the type of a bare whole number from this name, where a file sees one other than its own.
-//
-// It's a module of its own so that letCAD's own code can keep Swift's rule. A file that wants Swift's
-// usual rule back says `private typealias IntegerLiteralType = Int`, and one number is a count with `let count: Int = 6`.
+/// Whole numbers in a model are sizes like any other: `let side = 34` is the Double 34.0, as `let side = 34.0` is, and
+/// `35 / 2` is 17.5. Swift takes the type of a bare whole number from this name, where a file sees one other than its own.
+///
+/// It's a module of its own so that letCAD's own code can keep Swift's rule. A file that wants Swift's
+/// usual rule back says `private typealias IntegerLiteralType = Int`, and one number is a count with `let count: Int = 6`.
 public typealias IntegerLiteralType = Double
 
 // MARK: - Counting
@@ -28,7 +28,7 @@ public func ... (from: Int, to: Int) -> ClosedRange<Int> {
     Int(from.rounded(.up))...Int(to.rounded(.down))
 }
 
-// what is left after dividing, which Swift has for Int only
+/// What is left after dividing, which Swift has for Int only.
 public func % (a: Double, b: Double) -> Double { a.truncatingRemainder(dividingBy: b) }
 
 // MARK: - A count with a size

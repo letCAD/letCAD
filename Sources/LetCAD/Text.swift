@@ -4,18 +4,21 @@ import OCCTSwift
 import CoreText
 #endif
 
-// Lettering, as a profile: cut it into a side to engrave it, stand it up with `Extruded` and add it to emboss it.
-// It is centred on the origin like the other profiles. `size` is the font size in mm: capitals are about 0.7 of it.
-//
-//     .cut(on: .top, depth: 0.6) { Text("HELLO", size: 8) }                 // engraved
-//     Box(40, 20, 3).adding { Extruded(Text("v2", size: 6), h: 0.8).offset(z: 3) }  // embossed
-//
-// Any font installed on the Mac works, by its PostScript name, such as "Helvetica-Bold" or "Menlo-Regular".
+/// Lettering, as a profile: cut it into a side to engrave it, stand it up with `Extruded` and add it to emboss it.
+/// It is centred on the origin like the other profiles. `size` is the font size in mm: capitals are about 0.7 of it.
+///
+/// ```swift
+/// .cut(on: .top, depth: 0.6) { Text("HELLO", size: 8) }                 // engraved
+/// Box(40, 20, 3).adding { Extruded(Text("v2", size: 6), h: 0.8).offset(z: 3) }  // embossed
+/// ```
+///
+/// Any font installed on the Mac works, by its PostScript name, such as "Helvetica-Bold" or "Menlo-Regular".
 public struct Text: Profile, ProfilePrimitive {
     public var string: String
     public var size: Double
     public var font: String
 
+    /// A line of text, `size` high.
     public init(_ string: String, size: Double = 5, font: String = "Helvetica-Bold") {
         (self.string, self.size, self.font) = (string, size, font)
     }

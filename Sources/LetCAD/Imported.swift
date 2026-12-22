@@ -1,24 +1,28 @@
 import Foundation
 import OCCTSwift
 
-// A STEP, IGES or STL file used as a solid: a bought board, a motor, a scan to fit around. A relative path is from the
-// folder of the Swift file that names it, so the model finds it wherever it is built.
-//
-//     Imported("parts/pcb.step").ghost("board")
-//     Imported("parts/pcb.step").rotated(90).offset(z: 4)
-//
-// It is read once and kept while the model runs. A big STEP or IGES file is also kept on disk in OpenCascade's own
-// format, which loads in a tenth of the time. The instant preview shows its mesh from the last build.
+/// A STEP, IGES or STL file used as a solid: a bought board, a motor, a scan to fit around. A relative path is from the
+/// folder of the Swift file that names it, so the model finds it wherever it is built.
+///
+/// ```swift
+/// Imported("parts/pcb.step").ghost("board")
+/// Imported("parts/pcb.step").rotated(90).offset(z: 4)
+/// ```
+///
+/// It is read once and kept while the model runs. A big STEP or IGES file is also kept on disk in OpenCascade's own
+/// format, which loads in a tenth of the time. The instant preview shows its mesh from the last build.
 public struct Imported: Solid, Primitive, Sendable {
     public typealias Body = Never
     public let url: URL
 
+    /// The file at `path`, relative to the Swift file that names it.
     public init(_ path: String, relativeTo file: String = #filePath) {
         url = path.hasPrefix("/")
             ? URL(fileURLWithPath: path)
             : URL(fileURLWithPath: file).deletingLastPathComponent().appendingPathComponent(path).standardizedFileURL
     }
 
+    /// The file at `url`.
     public init(url: URL) { self.url = url }
 
     func render() -> Rendered {
@@ -111,12 +115,14 @@ public struct Imported: Solid, Primitive, Sendable {
         var pieces: [String: (shape: Shape, pieces: [Piece])] = [:]
     }
 
-    // The separate solids in the file, each with the box around it: the chips on a board, the links of a chain. For a
-    // case made to fit round them, or to show some apart from the others. Empty when the file can't be read.
-    //
-    //     let chips = Imported("parts/pcb.step").pieces
-    //     let tallest = chips.map(\.max.z).max()
-    //     Pieces(chips.filter { $0.min.z > 0 }).ghost("top_side")
+    /// The separate solids in the file, each with the box around it: the chips on a board, the links of a chain. For a
+    /// case made to fit round them, or to show some apart from the others. Empty when the file can't be read.
+    ///
+    /// ```swift
+    /// let chips = Imported("parts/pcb.step").pieces
+    /// let tallest = chips.map(\.max.z).max()
+    /// Pieces(chips.filter { $0.min.z > 0 }).ghost("top_side")
+    /// ```
     public var pieces: [Piece] {
         guard case .success(let shape) = Imported.load(url) else { return [] }
         Imported.split.lock.lock()
@@ -128,11 +134,12 @@ public struct Imported: Solid, Primitive, Sendable {
     }
 }
 
-// One solid of an imported file
+/// One solid of an imported file.
 public struct Piece: Solid, Primitive {
     public typealias Body = Never
     let shape: Shape
-    public let min, max: SIMD3<Double>  // the corners of the box around it, where the file has it
+    /// The corners of the box around it, where the file has it.
+    public let min, max: SIMD3<Double>
 
     init?(_ shape: Shape) {
         guard let b = shape.bounds else { return nil }
@@ -143,10 +150,11 @@ public struct Piece: Solid, Primitive {
     func sketch() -> Sketched { Pieces([self]).sketch() }
 }
 
-// Several of them as one solid, side by side: joining hundreds of chips would take minutes
+/// Several of them as one solid, side by side: joining hundreds of chips would take minutes.
 public struct Pieces: Solid, Primitive {
     public typealias Body = Never
     let pieces: [Piece]
+    /// The pieces, side by side.
     public init(_ pieces: [Piece]) { self.pieces = pieces }
 
     func render() -> Rendered {

@@ -1,0 +1,73 @@
+# Choosing Edges
+
+Say which edges to round by what they are, so the choice holds when sizes change.
+
+## Overview
+
+``Solid/rounded(_:edges:file:line:)`` and ``Solid/chamfered(_:edges:file:line:)`` take every edge,
+or the ones a rule picks. The rules are in ``Edges``:
+
+```swift
+Box(60).rounded(8)
+Box(60).rounded(8, edges: .vertical)
+Box(60).chamfered(3, edges: .top)
+```
+
+![A cube with only its upright edges round.](cube-vertical)
+
+### By where they are
+
+`.top`, `.bottom`, `.front`, `.back`, `.left` and `.right` are the edges in that side of the solid.
+`.vertical`, `.horizontal` and `.parallel(to: .x)` go by direction.
+
+### By what they are
+
+`.straight`, `.circles`, `.curved`, `.longer(than: 10)` and `.shorter(than: 10)`.
+
+### Together
+
+```swift
+Box(60).rounded(4, edges: [.top, .bottom])          // either
+Box(60).rounded(4, edges: .vertical.and(.front))    // both
+Box(60).rounded(4, edges: .top.excluding(.front))   // one but not the other
+```
+
+### By what made them
+
+`.new` takes the edges of the last cut or join:
+
+```swift
+Box(40, 40, 10)
+    .subtracting { Cylinder(d: 16, h: 10) }
+    .chamfered(1, edges: .new)
+```
+
+Later steps make new edges of their own. To find a hole again after those, give it a name with
+``Solid/tagged(_:)``:
+
+```swift
+Box(40, 40, 10)
+    .subtracting { Cylinder(d: 16, h: 10).tagged("hole") }
+    .rounded(3, edges: .vertical)
+    .rounded(2, edges: .of("hole").at(.top))
+```
+
+![A plate whose hole has a round rim on top.](edges-hole)
+
+`.at(.top)` keeps the highest of the edges, here the upper rim. It stays right wherever the hole is
+and whatever its size.
+
+> Tip: In letCAD Studio, ⌥-click an edge and it writes the rule for you.
+
+### Edges that meet
+
+Round them in one step when they need different radii. Each edge takes the first rule it matches:
+
+```swift
+Box(60, 40, 20).rounded([(6, .vertical), (2, .top)])
+```
+
+### When a radius is too big
+
+letCAD tries 75% and then 50% of it, and says so in the build's `issues`. The rest of the model is
+still made. See <doc:CheckingAModel>.

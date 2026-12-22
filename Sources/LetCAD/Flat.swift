@@ -166,7 +166,7 @@ extension Profile {
 
 // MARK: - Sketches made from others
 
-// A sketch changed by a modifier: joined with others, cut, rounded, offset
+/// A sketch changed by a modifier: joined with others, cut, rounded, offset.
 public struct ModifiedProfile: Profile, ProfilePrimitive {
     public let description: String
     private let made: Lazy<Flat>
@@ -193,18 +193,21 @@ public struct ModifiedProfile: Profile, ProfilePrimitive {
 }
 
 extension Profile {
-    // One sketch from several. The profiles in the closure are in the same place as this one, like solids in a boolean:
-    //
-    //     Rectangle(60, 40).subtracting { Circle(d: 5).at(x: 20); Circle(d: 5).at(x: -20) }
+    /// One sketch from several. The profiles in the closure are in the same place as this one, like solids in a boolean:
+    ///
+    /// ```swift
+    /// Rectangle(60, 40).subtracting { Circle(d: 5).at(x: 20); Circle(d: 5).at(x: -20) }
+    /// ```
     public func adding(@ProfileBuilder _ others: () -> [any Profile]) -> ModifiedProfile {
         combined("Adding to", others()) { $0 + $1 }
     }
 
+    /// Cuts the others out of this sketch.
     public func subtracting(@ProfileBuilder _ others: () -> [any Profile]) -> ModifiedProfile {
         combined("Subtracting from", others(), mustShrink: true) { $0 - $1 }
     }
 
-    // only what both have
+    /// Only what both have.
     public func intersecting(@ProfileBuilder _ others: () -> [any Profile]) -> ModifiedProfile {
         combined("Intersecting", others()) { $0 & $1 }
     }
@@ -232,15 +235,15 @@ extension Profile {
 // MARK: - Corners and offsets
 
 extension Profile {
-    // Rounds every corner of the sketch, its holes' too. A radius that is too big is tried at 75% and 50%, like `rounded` on
-    // a solid. Round a sketch before twisting it: the edges of a twisted solid are spirals, not upright edges.
+    /// Rounds every corner of the sketch, its holes' too. A radius that is too big is tried at 75% and 50%, like `rounded` on
+    /// a solid. Round a sketch before twisting it: the edges of a twisted solid are spirals, not upright edges.
     public func rounded(_ radius: Double) -> ModifiedProfile {
         cornered(radius, "Rounding", "radius") { face, corners, r in
             face.fillet2D(vertexIndices: corners.map(\.vertex), radii: corners.map { _ in r })
         }
     }
 
-    // Cuts every corner of the sketch off, `size` from it along both sides
+    /// Cuts every corner of the sketch off, `size` from it along both sides.
     public func chamfered(_ size: Double) -> ModifiedProfile {
         cornered(size, "Chamfering", "size") { face, corners, d in
             face.chamfer2D(edgePairs: corners.map(\.edges), distances: corners.map { _ in d })
@@ -266,10 +269,12 @@ extension Profile {
         }
     }
 
-    // Every side moved out by `distance`, or in when it is negative; holes shrink as the outside grows. Going out, the corners
-    // are round, or `sharp`. What is narrower than the offset goes away.
-    //
-    //     outline.offset(by: -2)  // 2 mm inside, for a lip
+    /// Every side moved out by `distance`, or in when it is negative; holes shrink as the outside grows. Going out, the corners
+    /// are round, or `sharp`. What is narrower than the offset goes away.
+    ///
+    /// ```swift
+    /// outline.offset(by: -2)  // 2 mm inside, for a lip
+    /// ```
     public func offset(by distance: Double, sharp: Bool = false) -> ModifiedProfile {
         ModifiedProfile(description) {
             let base = self.flat

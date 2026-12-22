@@ -1,22 +1,33 @@
 import Foundation
 import OCCTSwift
 
-// How close two parts come: in the same place, touching, or nearer than a gap you want kept.
-//
-//     let built = body.build()
-//     #expect(built.fits(within: 0.2).filter { $0.kind == .overlap }.isEmpty)  // in a test, so CI fails on a clash
+/// How close two parts come: in the same place, touching, or nearer than a gap you want kept.
+///
+/// ```swift
+/// let built = body.build()
+/// #expect(built.fits(within: 0.2).filter { $0.kind == .overlap }.isEmpty)  // in a test, so CI fails on a clash
+/// ```
 public struct Fit: CustomStringConvertible {
+    /// How two parts meet.
     public enum Kind: String, Codable, Sendable {
-        case overlap  // they share some volume
-        case touch  // their surfaces meet, nothing is shared
-        case gap  // apart, but nearer than asked
+        /// They share some volume.
+        case overlap
+        /// Their surfaces meet, nothing is shared.
+        case touch
+        /// Apart, but nearer than asked.
+        case gap
     }
+    /// The names of the two parts.
     public var a, b: String
     public var kind: Kind
-    public var distance: Double  // mm between them, 0 when they touch or overlap
-    public var volume: Double  // mm³ they share, 0 unless they overlap
-    public var points: (SIMD3<Double>, SIMD3<Double>)?  // the nearest points, one on each
-    public var common: Shape?  // what they share, to show it
+    /// Mm between them, 0 when they touch or overlap.
+    public var distance: Double
+    /// mm³ they share, 0 unless they overlap.
+    public var volume: Double
+    /// The nearest points, one on each.
+    public var points: (SIMD3<Double>, SIMD3<Double>)?
+    /// What they share, to show it.
+    public var common: Shape?
 
     public init(a: String, b: String, kind: Kind, distance: Double, volume: Double, points: (SIMD3<Double>, SIMD3<Double>)?, common: Shape?) {
         (self.a, self.b, self.kind, self.distance, self.volume, self.points, self.common) = (a, b, kind, distance, volume, points, common)
@@ -36,9 +47,9 @@ private func round(_ v: Double, _ places: Double) -> Double {
     return (v * scale).rounded() / scale
 }
 
-// Every pair of shapes that overlap, touch, or come nearer than `within` mm. Pairs whose boxes are further apart
-// than that are never measured, so this stays quick with many parts. `checked` leaves pairs out, `progress` is
-// called before each pair that is measured. A pair OpenCascade could not measure is in `failed`.
+/// Every pair of shapes that overlap, touch, or come nearer than `within` mm. Pairs whose boxes are further apart
+/// than that are never measured, so this stays quick with many parts. `checked` leaves pairs out, `progress` is
+/// called before each pair that is measured. A pair OpenCascade could not measure is in `failed`.
 public func fits(_ shapes: [(name: String, shape: Shape)], within: Double, tolerance: Double = 0.01,
                  checked: (String, String) -> Bool = { _, _ in true },
                  progress: (Int, Int) -> Void = { _, _ in }) -> (fits: [Fit], failed: [String]) {
@@ -97,7 +108,7 @@ private func boxGap(_ p: (min: SIMD3<Double>, max: SIMD3<Double>), _ q: (min: SI
 }
 
 extension Built {
-    // every pair of parts, ghosts included, that overlap, touch or are nearer than `within` mm
+    /// Every pair of parts, ghosts included, that overlap, touch or are nearer than `within` mm.
     public func fits(within gap: Double, tolerance: Double = 0.01) -> [Fit] {
         LetCAD.fits(parts.map { ($0.name, $0.shape) }, within: gap, tolerance: tolerance).fits
     }

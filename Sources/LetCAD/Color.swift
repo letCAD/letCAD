@@ -1,25 +1,28 @@
 import OCCTSwift
 
-// The colour a part is shown in, in letCAD Studio and in the STEP it writes for CAD. Every solid has one, `.automatic`
-// unless its struct says otherwise:
-//
-//     struct Lid: Solid {
-//         let color = "#e8994a"
-//         var body: some Solid { Box(60, 40, 3) }
-//     }
-//
-// Without a type that is a String, which works as well as a `Color`.
-// It is OCCTSwift's own `Color`, so the name means the same whether a file imports LetCAD, OCCTSwift or both, and
-// `.red`, `.gray` and `Color(red255: 232, green255: 153, blue255: 74)` work too.
+/// The colour a part is shown in, in letCAD Studio and in the STEP it writes for CAD. Every solid has one, `.automatic`
+/// unless its struct says otherwise:
+///
+/// ```swift
+/// struct Lid: Solid {
+///     let color = "#e8994a"
+///     var body: some Solid { Box(60, 40, 3) }
+/// }
+/// ```
+///
+/// Without a type that is a String, which works as well as a `Color`.
+/// It is OCCTSwift's own `Color`, so the name means the same whether a file imports LetCAD, OCCTSwift or both, and
+/// `.red`, `.gray` and `Color(red255: 232, green255: 153, blue255: 74)` work too.
 public typealias Color = OCCTSwift.Color
 
 extension Color: @retroactive ExpressibleByStringLiteral {
-    // left to the viewer: its layer's colour, or the usual one
+    /// Left to the viewer: its layer's colour, or the usual one.
     public static var automatic: Color { .clear }
 
     // a literal can't fail: one that isn't "#rrggbb" is as good as automatic, and the build says so in its issues
     private static let unreadable = Color(red: 0, green: 0, blue: 0, alpha: -1)
 
+    /// A colour written `"#rrggbb"`.
     public init(stringLiteral hex: String) {
         guard hex.count == 7, hex.first == "#", hex.dropFirst().allSatisfy(\.isHexDigit), let rgb = Int(hex.dropFirst(), radix: 16) else {
             self = .unreadable
@@ -28,7 +31,7 @@ extension Color: @retroactive ExpressibleByStringLiteral {
         self.init(red255: rgb >> 16, green255: rgb >> 8 & 0xff, blue255: rgb & 0xff)
     }
 
-    // 0xRRGGBB, nil when automatic; a part can't be see-through, so any other alpha is left out
+    /// 0xRRGGBB, nil when automatic; a part can't be see-through, so any other alpha is left out.
     public var rgb: Int? {
         guard alpha > 0 else { return nil }
         return [red, green, blue].reduce(0) { $0 << 8 | Int((min(max($1, 0), 1) * 255).rounded()) }
@@ -37,7 +40,7 @@ extension Color: @retroactive ExpressibleByStringLiteral {
     var isUnreadable: Bool { alpha < 0 }
 }
 
-// What a struct's `color` can be: a `Color`, or the text of one, which is what Swift makes of `let color = "#e8994a"`
+/// What a struct's `color` can be: a `Color`, or the text of one, which is what Swift makes of `let color = "#e8994a"`.
 public protocol SolidColor {
     var asColor: Color { get }
 }
@@ -61,7 +64,7 @@ struct Paint: Equatable {
     var at: CodeLine? = nil  // the call
 }
 
-// where a call is in the code: its file's name, and the line and column of its "(", from 1
+/// Where a call is in the code: its file's name, and the line and column of its "(", from 1.
 public struct CodeLine: Sendable, Hashable {
     public let file: String
     public let line, column: Int
@@ -112,10 +115,12 @@ extension Sketched {
 // MARK: - The modifier
 
 extension Solid {
-    // The colour of the part this becomes, and of the parts in it that have none yet, so one written further in wins, as
-    // in SwiftUI. For a shape without a struct of its own; the `color` of a struct is over the ones in its body
-    //
-    //     Cylinder(d: 30, h: 5).color("#5b8ec4").part("cap")
+    /// The colour of the part this becomes, and of the parts in it that have none yet, so one written further in wins, as
+    /// in SwiftUI. For a shape without a struct of its own; the `color` of a struct is over the ones in its body.
+    ///
+    /// ```swift
+    /// Cylinder(d: 30, h: 5).color("#5b8ec4").part("cap")
+    /// ```
     public func color(_ color: Color, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         let issues = color.isUnreadable ? ["A colour in \(CodeLine(file: file, line: line, column: column).file), line \(line), is not written \"#rrggbb\", like \"#5b8ec4\""] : []
         let paint = color.rgb.map { Paint(rgb: $0, at: CodeLine(file: file, line: line, column: column)) }
@@ -139,17 +144,18 @@ extension Solid {
 
 // MARK: - For the viewer
 
-// a part's colour, and what in the code gives it: the struct whose `color` it is or the `.color(…)` call, neither for `.part(_:color:)`
+/// A part's colour, and what in the code gives it: the struct whose `color` it is or the `.color(…)` call, neither for `.part(_:color:)`.
 public struct PartColor: Sendable, Equatable {
     public let name: String
-    public let rgb: Int  // 0xRRGGBB
+    /// 0xRRGGBB.
+    public let rgb: Int
     public let owner: String?
     public let at: CodeLine?
 }
 
 extension Solid {
-    // The colour of each part that has one, "body" for what isn't a named part. Read from the instant preview, so
-    // nothing is built
+    /// The colour of each part that has one, "body" for what isn't a named part. Read from the instant preview, so
+    /// nothing is built.
     public func partColors() -> [PartColor] {
         sketched(self).allParts.compactMap { part in part.paint.map { PartColor(name: part.name, rgb: $0.rgb, owner: $0.owner, at: $0.at) } }
     }

@@ -1,5 +1,6 @@
 import OCCTSwift
 
+/// X goes right, Y to the back, and Z up.
 public enum Axis: Sendable {
     case x, y, z
     var vector: SIMD3<Double> {
@@ -18,11 +19,11 @@ public enum Axis: Sendable {
     }
 }
 
-// A side of a solid, and the direction it faces. The front faces -Y, as letCAD Studio's Front view looks
+/// A side of a solid, and the direction it faces. The front faces -Y, as letCAD Studio's Front view looks.
 public enum Side: Sendable, CaseIterable {
     case top, bottom, front, back, left, right
 
-    // directions for a Stack read better as up and down
+    /// Directions for a Stack read better as up and down.
     public static let up = Side.top
     public static let down = Side.bottom
 
@@ -42,21 +43,24 @@ public enum Side: Sendable, CaseIterable {
     var normal: SIMD3<Double> { axis.vector * sign }
 }
 
-// Places each solid against the one before, so heights and positions follow the sizes:
-//
-//     Stack(.up) {
-//         Cylinder(d: 33.3, h: 59.4)
-//         Cylinder(d: 8, h: 2.1)  // starts where the first ends
-//     }
-//
-// Only the position along the direction changes: across it each solid stays where it was made, and the
-// building blocks are made centred. The first solid stays where it is.
+/// Places each solid against the one before, so heights and positions follow the sizes:
+///
+/// ```swift
+/// Stack(.up) {
+///     Cylinder(d: 33.3, h: 59.4)
+///     Cylinder(d: 8, h: 2.1)  // starts where the first ends
+/// }
+/// ```
+///
+/// Only the position along the direction changes: across it each solid stays where it was made, and the
+/// building blocks are made centred. The first solid stays where it is.
 public struct Stack: Solid, Primitive {
     public typealias Body = Never
     let direction: Side
     let spacing: Double
     let children: [any Solid]
 
+    /// Stacks the solids in a direction, `spacing` apart.
     public init(_ direction: Side, spacing: Double = 0, @SolidBuilder _ content: () -> Group) {
         (self.direction, self.spacing, children) = (direction, spacing, content().children)
     }

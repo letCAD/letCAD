@@ -3,16 +3,18 @@ import OCCTSwift
 
 // MARK: - Standing a sketch up
 
-// A profile stood up on z = 0: `Extruded(Slot(37, 12), h: 3)`, `Extruded(.regular(6, acrossFlats: 5.5), h: 4)`.
-// `Slot(37, 12).extruded(h: 3)` is the same.
-//
-// - `twist` turns it on the way up, in degrees over the whole height, counterclockwise seen from above and the other way when
-//   it is negative. It turns around the sketch's origin, so a sketch off to the side makes a spiral.
-// - `scale` makes the top that many times the size of the bottom, towards the origin: 0.5 is half.
-// - `both` puts half of the height below z = 0; a twist or a scale still runs from the bottom to the top.
-//
-//     Extruded(.regular(6, acrossFlats: 20), h: 40, twist: 90)
-//     Rectangle(30, 20).rounded(3).extruded(h: 12, scale: 0.8)
+/// A profile stood up on z = 0: `Extruded(Slot(37, 12), h: 3)`, `Extruded(.regular(6, acrossFlats: 5.5), h: 4)`.
+/// `Slot(37, 12).extruded(h: 3)` is the same.
+///
+/// - `twist` turns it on the way up, in degrees over the whole height, counterclockwise seen from above and the other way when
+/// it is negative. It turns around the sketch's origin, so a sketch off to the side makes a spiral.
+/// - `scale` makes the top that many times the size of the bottom, towards the origin: 0.5 is half.
+/// - `both` puts half of the height below z = 0; a twist or a scale still runs from the bottom to the top.
+///
+/// ```swift
+/// Extruded(.regular(6, acrossFlats: 20), h: 40, twist: 90)
+/// Rectangle(30, 20).rounded(3).extruded(h: 12, scale: 0.8)
+/// ```
 public struct Extruded: Solid, Primitive {
     public typealias Body = Never
     let profile: any Profile
@@ -20,10 +22,11 @@ public struct Extruded: Solid, Primitive {
     let twist, scale: Double
     let both: Bool
 
+    /// A sketch made `h` thick, standing on z = 0.
     public init(_ profile: some Profile, h height: Double, twist: Double = 0, scale: Double = 1, both: Bool = false) {
         self.init(any: profile, height, twist, scale, both)
     }
-    // the same, so an outline can be written `.regular(6, acrossFlats: 5.5)`
+    /// The same, so an outline can be written `.regular(6, acrossFlats: 5.5)`.
     public init(_ outline: Outline, h height: Double, twist: Double = 0, scale: Double = 1, both: Bool = false) {
         self.init(any: outline, height, twist, scale, both)
     }
@@ -113,7 +116,7 @@ func twisted(_ face: Shape, height: Double, degrees: Double, scale: Double) -> S
     return nil
 }
 
-// What `extruded(upTo:)` makes
+/// What `extruded(upTo:)` makes.
 public struct ExtrudedUpTo: Solid, Primitive {
     public typealias Body = Never
     let profile: any Profile
@@ -175,14 +178,16 @@ public struct ExtrudedUpTo: Solid, Primitive {
 }
 
 extension Profile {
-    // the same as `Extruded(self, h: …)`, for the end of a chain: `Rectangle(30, 20).rounded(3).extruded(h: 4)`
+    /// The same as `Extruded(self, h: …)`, for the end of a chain: `Rectangle(30, 20).rounded(3).extruded(h: 4)`.
     public func extruded(h height: Double, twist: Double = 0, scale: Double = 1, both: Bool = false) -> Extruded {
         Extruded(any: self, height, twist, scale, both)
     }
 
-    // from z = 0 until it meets a solid above it, whatever that solid's shape there. The solid must cover the whole sketch, and
-    // isn't part of the result:
-    //
-    //     Circle(d: 6).extruded(upTo: dome)  // a post under a dome
+    /// From z = 0 until it meets a solid above it, whatever that solid's shape there. The solid must cover the whole sketch, and
+    /// isn't part of the result:
+    ///
+    /// ```swift
+    /// Circle(d: 6).extruded(upTo: dome)  // a post under a dome
+    /// ```
     public func extruded(upTo solid: some Solid) -> ExtrudedUpTo { ExtrudedUpTo(profile: self, target: solid) }
 }

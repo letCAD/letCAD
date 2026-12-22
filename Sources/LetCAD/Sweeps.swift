@@ -3,16 +3,19 @@ import OCCTSwift
 
 // MARK: - Turning an outline around the Z axis
 
-// A sketch turned around the Z axis, like a part made on a lathe. It is drawn as a half section:
-// x is the distance from the axis, y the height.
-//
-//     Revolved(Outline([[0, 0], [12, 0], [12, 3], [8, 6], [8, 40], [0, 40]]))  // a bottle's half section
-//     Revolved(Circle(d: 4).at(x: 20), degrees: 90)                                // a quarter of a ring
+/// A sketch turned around the Z axis, like a part made on a lathe. It is drawn as a half section:
+/// x is the distance from the axis, y the height.
+///
+/// ```swift
+/// Revolved(Outline([[0, 0], [12, 0], [12, 3], [8, 6], [8, 40], [0, 40]]))  // a bottle's half section
+/// Revolved(Circle(d: 4).at(x: 20), degrees: 90)                                // a quarter of a ring
+/// ```
 public struct Revolved: Solid, Primitive {
     public typealias Body = Never
     let profile: any Profile
     let degrees: Double
 
+    /// A sketch turned round the Z axis, all the way or for `degrees`.
     public init(_ profile: some Profile, degrees: Double = 360) { (self.profile, self.degrees) = (profile, degrees) }
     public init(_ outline: Outline, degrees: Double = 360) { (profile, self.degrees) = (outline, degrees) }
 
@@ -54,11 +57,14 @@ public struct Revolved: Solid, Primitive {
 
 // MARK: - Sweeping an outline along a path
 
-// The path a `Swept` outline follows
+/// The path a `Swept` outline follows.
 public enum Path: Sendable {
-    case lines([SIMD3<Double>])  // straight from point to point, with mitred corners
-    case smooth([SIMD3<Double>])  // a smooth curve through the points
-    case helix(radius: Double, pitch: Double, turns: Double)  // around the Z axis, from (radius, 0, 0) going up, counterclockwise
+    /// Straight from point to point, with mitred corners.
+    case lines([SIMD3<Double>])
+    /// A smooth curve through the points.
+    case smooth([SIMD3<Double>])
+    /// Around the Z axis, from (radius, 0, 0) going up, counterclockwise.
+    case helix(radius: Double, pitch: Double, turns: Double)
 
     // points along the path, and its direction at the start
     var points: [SIMD3<Double>] {
@@ -97,13 +103,15 @@ public enum Path: Sendable {
     }
 }
 
-// An outline swept along a path: a rail, a handle, a gasket groove, a spring.
-// The outline is drawn across the start of the path, its y as close to up (+Z) as the path allows and its x to the
-// side; on a helix, x points away from the axis.
-//
-//     Swept(Rectangle(4, 1), along: .lines([[0, 0, 0], [40, 0, 0]]))
-//     Swept(Outline([[-2, 0], [2, 0], [2, 1], [-2, 1]]), along: .lines([[0, 0, 0], [40, 0, 0], [40, 30, 0]]))
-//     Swept(.regular(4, acrossFlats: 1.5), along: .helix(radius: 8, pitch: 3, turns: 5))  // a square-wire spring
+/// An outline swept along a path: a rail, a handle, a gasket groove, a spring.
+/// The outline is drawn across the start of the path, its y as close to up (+Z) as the path allows and its x to the
+/// side; on a helix, x points away from the axis.
+///
+/// ```swift
+/// Swept(Rectangle(4, 1), along: .lines([[0, 0, 0], [40, 0, 0]]))
+/// Swept(Outline([[-2, 0], [2, 0], [2, 1], [-2, 1]]), along: .lines([[0, 0, 0], [40, 0, 0], [40, 30, 0]]))
+/// Swept(.regular(4, acrossFlats: 1.5), along: .helix(radius: 8, pitch: 3, turns: 5))  // a square-wire spring
+/// ```
 public struct Swept: Solid, Primitive {
     public typealias Body = Never
     let profile: any Profile
@@ -111,7 +119,7 @@ public struct Swept: Solid, Primitive {
 
     public init(_ outline: Outline, along path: Path) { (profile, self.path) = (outline, path) }
     public init(_ circle: Circle, along path: Path) { self.init(circle.outline, along: path) }
-    // any other sketch, holes included: a tube is `Swept(Circle(d: 8).subtracting { Circle(d: 6) }, along: …)`
+    /// Any other sketch, holes included: a tube is `Swept(Circle(d: 8).subtracting { Circle(d: 6) }, along: …)`.
     public init(_ profile: some Profile, along path: Path) { (self.profile, self.path) = (profile, path) }
 
     // the plane the outline is drawn in, at the start of the path

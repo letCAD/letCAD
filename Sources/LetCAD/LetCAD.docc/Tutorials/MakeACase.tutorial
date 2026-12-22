@@ -1,0 +1,80 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Make a Case") {
+        Make a case for a circuit board, with a USB port and screw holes that fit real hardware.
+    }
+
+    @Section(title: "Make the shell") {
+        @ContentAndMedia {
+            `LetCADParts` has standard connectors, screws and holes. It brings LetCAD with it.
+        }
+
+        @Steps {
+            @Step {
+                Start a new package, with the product `LetCADParts`.
+
+                @Code(name: "Package.swift", file: case-package-01.swift)
+            }
+
+            @Step {
+                Add `Case.swift`: a box with three sizes to change.
+
+                @Code(name: "Case.swift", file: case-01.swift) {
+                    @Image(source: case-01.png, alt: "A plain box.")
+                }
+            }
+
+            @Step {
+                Round the upright edges.
+
+                @Code(name: "Case.swift", file: case-02.swift) {
+                    @Image(source: case-02.png, alt: "The box with round upright edges.")
+                }
+            }
+
+            @Step {
+                Hollow it after rounding, so the inside follows the round corners and the walls are
+                2 mm everywhere.
+
+                @Code(name: "Case.swift", file: case-03.swift) {
+                    @Image(source: case-03.png, alt: "The box, hollow and open at the top.")
+                }
+            }
+        }
+    }
+
+    @Section(title: "Fit the hardware") {
+        @ContentAndMedia {
+            The sizes come from the standards' tables, so you don't look them up.
+        }
+
+        @Steps {
+            @Step {
+                Cut a USB-C port through the front, 8 mm up from the bottom. The cut goes through the
+                wall and stops there.
+
+                @Code(name: "Case.swift", file: case-04.swift) {
+                    @Image(source: case-04.png, alt: "The case with a USB-C port in its front.")
+                }
+            }
+
+            @Step {
+                Add four holes for M3 screws in the floor, 8 mm in from the sides. A hole starts at
+                its surface and goes down, so it is moved up to the top of the floor.
+
+                The pattern uses the case's own sizes, so the holes follow the corners.
+
+                @Code(name: "Case.swift", file: case-05.swift) {
+                    @Image(source: case-05.png, alt: "The case with four screw holes in its floor.")
+                }
+            }
+
+            @Step {
+                Engrave a name on the back, 0.6 mm deep.
+
+                @Code(name: "Case.swift", file: case-06.swift) {
+                    @Image(source: case-06.png, alt: "The back of the case, with letCAD engraved.")
+                }
+            }
+        }
+    }
+}

@@ -6,45 +6,48 @@ import OCCTSwift
 //     a.info = ["Cup: \(built.volume(of: "cup") ?? 0) mm³", "Gap to the battery: \(built.gap("cap", "battery") ?? 0) mm"]
 //     a.notes += built.clashes().map(\.description)
 extension Solid {
-    // in mm³, named parts and ghosts included
+    /// In mm³, named parts and ghosts included.
     public var volume: Double? { shape?.volume }
 
-    // the size of the box around it: width, depth and height
+    /// The size of the box around it: width, depth and height.
     public var size: SIMD3<Double>? { shape?.tightBounds.map { $0.max - $0.min } }
 
-    // the shortest distance between the two, 0 when they touch or overlap
+    /// The shortest distance between the two, 0 when they touch or overlap.
     public func gap(to other: some Solid) -> Double? {
         guard let a = shape, let b = other.shape else { return nil }
         return a.minDistance(to: b)
     }
 
-    // how much of the two is in the same place, in mm³; 0 when they don't overlap
+    /// How much of the two is in the same place, in mm³; 0 when they don't overlap.
     public func overlap(with other: some Solid) -> Double? {
         guard let a = shape, let b = other.shape else { return nil }
         return LetCAD.overlap(a, b)
     }
 }
 
-// Two parts in the same place
+/// Two parts in the same place.
 public struct Clash: CustomStringConvertible, Sendable {
     public var a, b: String
-    public var volume: Double  // mm³
+    /// mm³.
+    public var volume: Double
     public var description: String { "\(a) and \(b) overlap by \((volume * 10).rounded() / 10) mm³" }
 }
 
 extension Built {
+    /// The volume of a part, in mm³.
     public func volume(of part: String) -> Double? { self[part]?.volume }
 
+    /// The size of the box around a part: width, depth and height.
     public func size(of part: String) -> SIMD3<Double>? { self[part]?.tightBounds.map { $0.max - $0.min } }
 
-    // the shortest distance between two parts, 0 when they touch
+    /// The shortest distance between two parts, 0 when they touch.
     public func gap(_ a: String, _ b: String) -> Double? {
         guard let x = self[a], let y = self[b] else { return nil }
         return x.minDistance(to: y)
     }
 
-    // Every pair of parts that overlap by more than `tolerance` mm³, ghosts included: a lid in its box, a battery
-    // in its case. Pairs that are meant to touch only touch, so they aren't listed.
+    /// Every pair of parts that overlap by more than `tolerance` mm³, ghosts included: a lid in its box, a battery
+    /// in its case. Pairs that are meant to touch only touch, so they aren't listed.
     public func clashes(tolerance: Double = 0.01) -> [Clash] {
         var found: [Clash] = []
         for (i, a) in parts.enumerated() {

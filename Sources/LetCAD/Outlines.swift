@@ -3,18 +3,23 @@ import OCCTSwift
 
 // MARK: - Drawing an outline
 
-// A flat outline of your own, drawn from point to point and closed with a straight line:
-//
-//     Outline(from: [0, 0], .line(to: [10, 0]), .arc(through: [12, 3], to: [10, 6]), .line(to: [0, 6]))
-//     Outline(from: [0, -5], .corner([8, -5], r: 2), .corner([8, 5], r: 2), .line(to: [0, 5]))  // two round corners
-//
-// Cut it through a side like any profile, stand it up with `Extruded`, or join several with `Loft`.
+/// A flat outline of your own, drawn from point to point and closed with a straight line:
+///
+/// ```swift
+/// Outline(from: [0, 0], .line(to: [10, 0]), .arc(through: [12, 3], to: [10, 6]), .line(to: [0, 6]))
+/// Outline(from: [0, -5], .corner([8, -5], r: 2), .corner([8, 5], r: 2), .line(to: [0, 5]))  // two round corners
+/// ```
+///
+/// Cut it through a side like any profile, stand it up with `Extruded`, or join several with `Loft`.
 public struct Outline: Profile, ProfilePrimitive {
+    /// One side of an outline, from where the one before it ends.
     public enum Segment: Sendable {
         case line(to: SIMD2<Double>)
         case arc(through: SIMD2<Double>, to: SIMD2<Double>)
-        case curve(SIMD2<Double>, SIMD2<Double>, to: SIMD2<Double>)  // leaves towards the first point, arrives from the second
-        case corner(SIMD2<Double>, r: Double)  // straight to the point and round it, when the next side is straight too
+        /// Leaves towards the first point, arrives from the second.
+        case curve(SIMD2<Double>, SIMD2<Double>, to: SIMD2<Double>)
+        /// Straight to the point and round it, when the next side is straight too.
+        case corner(SIMD2<Double>, r: Double)
 
         var end: SIMD2<Double> {
             switch self {
@@ -35,13 +40,14 @@ public struct Outline: Profile, ProfilePrimitive {
     var notes: [String] = []  // from solving `Outline { rules }`: what is decided twice or not at all
     var solved = true  // false when its rules can't all hold, and it has no segments
 
+    /// Drawn from `start`, side by side, and closed with a straight line.
     public init(from start: SIMD2<Double>, _ segments: Segment...) { self.init(start, segments) }
 
-    // straight lines through the points
+    /// Straight lines through the points.
     public init(_ points: [SIMD2<Double>]) { self.init(points.first ?? .zero, points.dropFirst().map { .line(to: $0) }) }
 
-    // straight sides round the points, each corner rounded by its own radius, 0 to leave it sharp:
-    // `Outline(corners: [([0, 0], 2), ([10, 0], 2), ([10, 6], 0), ([0, 6], 0)])`
+    /// Straight sides round the points, each corner rounded by its own radius, 0 to leave it sharp:
+    /// `Outline(corners: [([0, 0], 2), ([10, 0], 2), ([10, 6], 0), ([0, 6], 0)])`.
     public init(corners: [(SIMD2<Double>, r: Double)]) {
         guard corners.count > 2 else {
             self.init(corners.map(\.0))
@@ -108,7 +114,7 @@ public struct Outline: Profile, ProfilePrimitive {
 
     func wire(at z: Double) -> Wire? { wire(origin: SIMD3(0, 0, z), u: SIMD3(1, 0, 0), v: SIMD3(0, 1, 0)) }
 
-    // drawn in any plane: x along u, y along v, from the origin. Public, for OCCTSwift code that lofts or sweeps it itself
+    /// Drawn in any plane: x along u, y along v, from the origin. Public, for OCCTSwift code that lofts or sweeps it itself.
     public func wire(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>) -> Wire? {
         let on = { (p: SIMD2<Double>) in origin + u * p.x + v * p.y }
         if segments.allSatisfy({ $0.kind == 0 }) { return Wire.polygon3D(([start] + segments.dropLast().map(\.end)).map(on)) }
@@ -202,7 +208,7 @@ public struct Outline: Profile, ProfilePrimitive {
 }
 
 extension Outline {
-    // equal sides, measured across the flats like a nut; a corner points along x
+    /// Equal sides, measured across the flats like a nut; a corner points along x.
     public static func regular(_ sides: Int, acrossFlats width: Double) -> Outline {
         let corner = width / 2 / cos(.pi / Double(sides))
         return Outline((0..<sides).map { i in
@@ -211,7 +217,7 @@ extension Outline {
         })
     }
 
-    // for a `let sides = 6`, which is a Double
+    /// For a `let sides = 6`, which is a Double.
     @_disfavoredOverload public static func regular(_ sides: Double, acrossFlats width: Double) -> Outline {
         regular(Int(sides.rounded()), acrossFlats: width)
     }
@@ -219,11 +225,13 @@ extension Outline {
 
 // MARK: - Solids from outlines
 
-// A smooth skin through outlines at different heights. They need the same segments in the same order, so each
-// side of one goes to the same side of the next. Written with `profile:`, they can be any sketches with as many pieces and
-// holes each, such as a circle over a square:
-//
-//     Loft([(z: 0, profile: Rectangle(20, 20).rounded(3)), (z: 15, profile: Circle(d: 12))])
+/// A smooth skin through outlines at different heights. They need the same segments in the same order, so each
+/// side of one goes to the same side of the next. Written with `profile:`, they can be any sketches with as many pieces and
+/// holes each, such as a circle over a square:
+///
+/// ```swift
+/// Loft([(z: 0, profile: Rectangle(20, 20).rounded(3)), (z: 15, profile: Circle(d: 12))])
+/// ```
 public struct Loft: Solid, Primitive {
     public typealias Body = Never
     let sections: [(z: Double, outline: Outline)]
