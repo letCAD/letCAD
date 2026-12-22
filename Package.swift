@@ -13,7 +13,9 @@ let package = Package(
     ],
     targets: [
         // a declarative way to write the model, like SwiftUI. It uses OCCTSwift only
-        .target(name: "LetCAD", dependencies: [.product(name: "OCCTSwift", package: "OCCTSwift")]),
+        .target(name: "LetCAD", dependencies: ["LetCADNumbers", .product(name: "OCCTSwift", package: "OCCTSwift")]),
+        // makes `let side = 34` a size, for files that import LetCAD
+        .target(name: "LetCADNumbers"),
         // standard parts with their real sizes: screws, nuts, inserts, holes, bearings, extrusion, connectors
         .target(name: "LetCADParts", dependencies: ["LetCAD"]),
         .testTarget(name: "LetCADTests", dependencies: ["LetCAD", .product(name: "OCCTSwift", package: "OCCTSwift")]),

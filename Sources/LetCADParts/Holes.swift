@@ -122,11 +122,20 @@ public enum Pattern {
         }
     }
 
+    // for a `let count = 6`, which is a Double
+    @_disfavoredOverload public static func circle(_ count: Double, d diameter: Double, startingAt degrees: Double = 0) -> [SIMD2<Double>] {
+        circle(Int(count.rounded()), d: diameter, startingAt: degrees)
+    }
+
     // `count` points in a line along X, or `along: .y`, `spacing` apart, centred on the origin
     public static func row(_ count: Int, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
         (0..<max(count, 0)).map {
             let d = (Double($0) - Double(count - 1) / 2) * spacing
             return axis == .y ? SIMD2(0, d) : SIMD2(d, 0)
         }
+    }
+
+    @_disfavoredOverload public static func row(_ count: Double, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
+        row(Int(count.rounded()), spacing: spacing, along: axis)
     }
 }

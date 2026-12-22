@@ -85,7 +85,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         let built = cup.build()
         #expect(built.issues.isEmpty)
         let volume = try #require(built["body"]?.volume)
-        #expect(near(volume, 60 * 40 * 25 - 56 * 36 * 23, 1))
+        #expect(near(volume, 60.0 * 40 * 25 - 56.0 * 36 * 23, 1))
     }
 
     // closed all round: a cavity inside, the same wall everywhere
