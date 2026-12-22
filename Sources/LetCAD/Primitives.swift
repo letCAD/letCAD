@@ -11,6 +11,7 @@ public struct Box: Solid, Primitive {
 
     // a cube
     public init(_ size: Double) { (width, depth, height) = (size, size, size) }
+    public init(_ size: SIMD3<Double>) { (width, depth, height) = (size.x, size.y, size.z) }  // around something measured: Box(content.size + 2)
     public init(_ width: Double, _ depth: Double, _ height: Double) { (self.width, self.depth, self.height) = (width, depth, height) }
 
     func render() -> Rendered {

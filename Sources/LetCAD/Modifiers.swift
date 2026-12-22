@@ -30,6 +30,9 @@ extension Solid {
                  preview: { $0.placed(.translation(SIMD3(x, y, z))) })
     }
 
+    public func up(_ distance: Double) -> Modified { offset(z: distance) }
+    public func down(_ distance: Double) -> Modified { offset(z: -distance) }
+
     // turned around an axis through the origin, counterclockwise looking down the axis
     public func rotated(_ degrees: Double, around axis: Axis = .z) -> Modified {
         Modified(self, { $0.map("Turning") { $0.rotated(axis: axis.vector, angle: degrees * .pi / 180) } },
@@ -182,9 +185,10 @@ extension Solid {
         Modified(self, { named($0, name, ghost: false, color: color) }, preview: { sketchNamed($0, name, ghost: false, color: color) })
     }
 
-    // shown for reference but never made, such as the battery a case is for
-    public func ghost(_ name: String = "ghost", color: Int? = nil) -> Modified {
-        Modified(self, { named($0, name, ghost: true, color: color) }, preview: { sketchNamed($0, name, ghost: true, color: color) })
+    // shown for reference but never made, such as the battery a case is for; without a name it has its struct's
+    public func ghost(_ name: String? = nil, color: Int? = nil) -> Modified {
+        Modified(self, { named($0, name ?? $0.owner.map(partName) ?? "ghost", ghost: true, color: color) },
+                 preview: { sketchNamed($0, name ?? $0.owner.map(partName) ?? "ghost", ghost: true, color: color) })
     }
 
     // any OCCTSwift operation the DSL doesn't have; a nil answer leaves the solid as it was, with a warning
@@ -211,8 +215,8 @@ func named(_ input: Rendered, _ name: String, ghost: Bool, color: Int?) -> Rende
         return r
     }
     r.solids = []
-    r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color ?? r.paint?.rgb), at: 0)
-    r.paint = nil  // it's the part's now
+    r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color ?? r.paint?.rgb, owner: r.owner), at: 0)
+    (r.paint, r.owner) = (nil, nil)  // they're the part's now
     Picking.capture(&r, part: name, shape)
     return r
 }

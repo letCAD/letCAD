@@ -92,7 +92,7 @@ extension Rendered {
         if let issue = solid.color.asColor.issue(of: solid) { r.issues.append(issue) }
         guard let paint = solid.color.asColor.paint(of: solid) else { return r }
         if !r.solids.isEmpty { r.paint = paint }
-        for i in r.parts.indices where !r.parts[i].ghost && r.parts[i].color == nil { r.parts[i].color = paint.rgb }
+        for i in r.parts.indices where !r.parts[i].ghost && !r.parts[i].isApart && r.parts[i].color == nil { r.parts[i].color = paint.rgb }
         return r
     }
 }
@@ -104,7 +104,7 @@ extension Sketched {
         if let issue = solid.color.asColor.issue(of: solid) { s.issues.append(issue) }
         guard let paint = solid.color.asColor.paint(of: solid) else { return s }
         if !s.solids.isEmpty { s.paint = paint }
-        for i in s.parts.indices where !s.parts[i].ghost && s.parts[i].paint == nil { s.parts[i].paint = paint }
+        for i in s.parts.indices where !s.parts[i].ghost && !s.parts[i].isApart && s.parts[i].paint == nil { s.parts[i].paint = paint }
         return s
     }
 }

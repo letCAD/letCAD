@@ -37,7 +37,16 @@ protocol Primitive {
 
 func render(_ solid: any Solid) -> Rendered {
     if let primitive = solid as? any Primitive { return primitive.render() }
-    return render(solid.body).painted(by: solid)
+    let body = Preview.$isDrawing.withValue(false) { solid.body as any Solid }
+    if solid is any Assembly { return render(Parts([body])) }
+    var r = render(body)
+    if !r.solids.isEmpty { r.owner = typeName(of: solid) }
+    return r.painted(by: solid)
+}
+
+// the struct's name, `Tray` for a `Tray<Cube>` too
+func typeName(of solid: any Solid) -> String {
+    String(describing: type(of: solid)).split(separator: "<").first.map(String.init) ?? "part"
 }
 
 // MARK: - Result builder
@@ -114,7 +123,7 @@ extension Solid {
         if !r.solids.isEmpty {
             let (body, issues) = fuse(r.solids)
             built.issues += issues
-            if let body { built.parts.insert(Part(name: "body", shape: body, color: r.paint?.rgb), at: 0) }
+            if let body { built.parts.insert(Part(name: "body", shape: body, color: r.paint?.rgb, owner: r.owner), at: 0) }
         }
         return built
     }
@@ -132,9 +141,12 @@ public struct Part {
     public var shape: Shape
     public var ghost = false  // shown, but not made: a battery, a board, a screw
     public var color: Int?  // 0xRRGGBB
+    public var owner: String?  // the struct it is made by, nil for a bare shape
+    var isNamedByType = false  // not by `.part`, see Parts
+    var isApart = false  // in `Parts`, so what holds it doesn't paint it
 
-    public init(name: String, shape: Shape, ghost: Bool = false, color: Int? = nil) {
-        (self.name, self.shape, self.ghost, self.color) = (name, shape, ghost, color)
+    public init(name: String, shape: Shape, ghost: Bool = false, color: Int? = nil, owner: String? = nil) {
+        (self.name, self.shape, self.ghost, self.color, self.owner) = (name, shape, ghost, color, owner)
     }
 }
 
@@ -160,6 +172,7 @@ struct Rendered {
     var before: Shape? = nil  // the solid before the last boolean, so `Edges.new` can tell which edges it made
     var tags: [Tag] = []  // solids marked with `tagged`, where they are now, for `Edges.of`
     var paint: Paint? = nil  // the colour of the solids, for the part they become; nil while there are none
+    var owner: String? = nil  // the struct the solids are made by, which names the part they become
     var probes: [Probe] = []  // where the solid a click in the viewer asked about went, see Picking
 
     var isEmpty: Bool { solids.isEmpty && parts.isEmpty }
@@ -172,6 +185,7 @@ struct Rendered {
         issues += other.issues
         wall = wall ?? other.wall
         paint = paint ?? other.paint  // the first, when solids of several colours are joined
+        owner = owner ?? other.owner
         tags += other.tags
         probes += other.probes
     }
