@@ -4,7 +4,7 @@
 
 # letCAD
 
-**CAD in Swift, written like SwiftUI.** Real solids out, ready to print.
+**CAD in Swift, written like SwiftUI.** Move a slider and your code changes. Change the code and the part moves.
 
 [![CI](https://github.com/letCAD/letCAD/actions/workflows/ci.yml/badge.svg)](https://github.com/letCAD/letCAD/actions/workflows/ci.yml)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
@@ -12,7 +12,7 @@
 ![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-f2b400)
 [![MIT](https://img.shields.io/badge/licence-MIT-4c9a5b)](LICENSE)
 
-<img src="docs/screenshot.png" width="900" alt="A wrench made with letCAD, open in letCAD Studio beside its code">
+<img src="docs/two-way.gif" width="900" alt="A battery case in letCAD Studio: a slider moves and the number in the Swift code changes, then the number is changed in the code and the model follows">
 
 </div>
 
@@ -32,12 +32,76 @@ struct Case: Solid {
 }
 ```
 
-- **Says what it is.** `Stack(.up)`, `.rounded(3, edges: .vertical)`, `.cut(on: .front)`: no corner coordinates to work out.
-- **Real geometry.** [OpenCascade](https://github.com/SecondMouseAU/OCCTSwift) solids with fillets, threads, lofts, sweeps and lettering, exported as STEP or STL.
-- **Sketches with constraints.** Say how lines and arcs relate, and a solver finds the points.
-- **Parts that fit each other.** `Container { Cube() }` measures what is inside, and an `Assembly` says how parts go together.
+## What makes it letCAD
+
+### Code and sliders are the same thing
+
+```swift
+var split = 0.7  // 0.3...0.9
+```
+
+That comment makes the slider above, in [letCAD Studio](https://github.com/letCAD/Studio). Let go of it and the new number is in your Swift file, ready to commit. Click the number in the code instead, and the slider and the model follow.
+
+### You see it while you drag
+
+Studio draws each step straight from your code, on the graphics card, before anything is built. That preview is approximate: threads, for one, are left out. The exact solid replaces it when it's ready.
+
+### Exact solids, not triangles
+
+<table>
+<tr><th align="left">Your code</th><th align="left">The STEP file</th></tr>
+<tr>
+<td>
+
+```swift
+Cylinder(r: 20.65, h: 46.45)
+    .hollow(wall: 2, open: .top)
+```
+
+</td>
+<td>
+
+```
+CYLINDRICAL_SURFACE('',#32,20.65);
+CYLINDRICAL_SURFACE('',#134,18.65);
+```
+
+</td>
+</tr>
+</table>
+
+letCAD builds with [OpenCascade](https://github.com/SecondMouseAU/OCCTSwift), a CAD kernel, so a cylinder stays a true cylinder. Studio exports STEP for other CAD apps and machine shops, and STL for printing.
+
+### Models that check themselves
+
+<table>
+<tr>
+<td align="center" width="42%"><img src="docs/checks.png" alt="Studio's list of requirements: the thinnest wall is not met, the cap is 0.79 mm thick"></td>
+<td>
+
+```swift
+// requirement: wall(cup, cap)
+let thinnestWall = 1.0
+
+// requirement: gap(battery / cap)
+let batteryRoom = 0.4
+```
+
+</td>
+</tr>
+</table>
+
+Write what the design must meet next to the design. Studio measures it on the exact solids, along with every pair of parts that overlaps or sits too close. An overlap or a missed requirement fails `c2c build`, Studio's command line, so CI catches it too.
+
+### Code that says what you mean
+
+- **Edges by what they are.** `.rounded(2, edges: .of("hole").at(.top))` still finds the hole's rim when the sizes change. In Studio, ⌥-click an edge and it writes the rule for you.
+- **Parts that fit what's inside.** `Container { Cube() }` measures its content, as a SwiftUI view does.
+- **Sketches with rules.** Say `bend.tangent(to: tube)` or `lid.horizontal`, and a solver finds the points.
 - **Standard parts included.** Screws, nuts, inserts, bearings, extrusion and connectors, with holes that fit them.
-- **Plain Swift.** Diff it, review it, test it: `#expect(Case().volume > 0)`.
+- **Plain Swift.** Diff it, review it, test it: `#expect(Case().build().issues.isEmpty)`.
+
+A key cover takes 43 lines in letCAD and 132 in Onshape's FeatureScript: [see both](docs/FeatureScript.md).
 
 ## Examples
 
@@ -232,13 +296,11 @@ Add the product `LetCAD`, or `LetCADParts` for the standard parts too. It needs 
 
 ## See it live
 
-[letCAD Studio](https://github.com/letCAD/Studio), in the screenshot, shows your model beside its code, with a slider for every size you mark. Its [examples](https://github.com/letCAD/Studio/tree/main/Examples), pictured above, are a good place to start.
+[letCAD Studio](https://github.com/letCAD/Studio), pictured at the top, shows your model beside its code, with a slider for every size you mark. Its [examples](https://github.com/letCAD/Studio/tree/main/Examples), pictured above, are a good place to start.
 
 ## Learn more
 
 The [reference](docs/Reference.md) has every shape, modifier, edge rule and standard part.
-
-[letCAD next to FeatureScript](docs/FeatureScript.md) shows one part written both ways.
 
 ## Licence
 
