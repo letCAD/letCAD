@@ -3,7 +3,7 @@ import OCCTSwift
 import Testing
 @testable import LetCAD
 
-// `Outline { rules }`: the sketch solver, on its own and as the fahlo housing's cross-section
+// `Outline { rules }`: the sketch solver, on its own and as the cross-section of a capped tube housing
 
 private func near(_ a: Double, _ b: Double, _ tolerance: Double = 1e-6) -> Bool { abs(a - b) < tolerance }
 private func near(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ tolerance: Double = 1e-6) -> Bool { near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance) }
@@ -13,7 +13,7 @@ private func ends(_ o: Outline) -> [SIMD2<Double>] { o.segments.map(\.end) }
 
 // MARK: - The housing's cross-section, by hand and by its rules
 
-// As in fahlo's Housing.swift, `Outside.section`: a circle of radius r whose sides bend over into straight ones
+// A housing's cross-section: a circle of radius r whose sides bend over into straight ones
 // at (±halfW, straight). The bend is a B-spline from where a line from the corner touches the circle, with
 // its inner poles at 0.45 of that line.
 private func handSection(r: Double, halfW: Double, straight: Double) -> [SIMD2<Double>] {
@@ -116,7 +116,7 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
         #expect(o.segments.count == 6)
     }
 
-    // MARK: - The fahlo housing
+    // MARK: - A capped tube housing
 
     @Test func theHousingSectionKeepsItsTangents() throws {
         for (collarR, tubeR) in [(21.5, 19.0), (22.0, 17.5), (20.0, 15.0)] {

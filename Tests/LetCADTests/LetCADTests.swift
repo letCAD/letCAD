@@ -536,6 +536,23 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(b.max.x, 8.75, 0.1) && b.max.z > 11.5)
     }
 
+    // a curve through points on a circle is as long as the circle, and the outline stands square to its start
+    @Test func smoothPathsDontBendBetweenTheirPoints() throws {
+        for count in [5, 9, 13] {
+            let arc = (0..<count).map { i -> SIMD3<Double> in
+                let a = Double(i) / Double(count - 1) * .pi
+                return [20 * cos(a), 20 * sin(a), 0]
+            }
+            let path = Path.smooth(arc)
+            let length = try #require(path.wire?.length)
+            #expect(abs(length / (20 * .pi) - 1) < 0.005, "\(count) points: \(length) mm")
+            let tube = render(Swept(Circle(d: 2), along: path))
+            #expect(tube.issues.isEmpty && abs(volume(tube) / (20 * .pi * .pi) - 1) < 0.01, "\(count) points: \(volume(tube)) mm³")
+        }
+        let helix = try #require(Path.helix(radius: 8, pitch: 3, turns: 4).wire?.length)
+        #expect(abs(helix / 201.4197 - 1) < 0.0001, "\(helix) mm")
+    }
+
     @Test func textIsEngravedAndEmbossed() throws {
         let letters = Text("AO", size: 10)
         #expect(letters.islands.count == 2 && letters.islands.allSatisfy { $0.holes.count == 1 })

@@ -7,7 +7,7 @@ import CoreText
 // Lettering, as a profile: cut it into a side to engrave it, stand it up with `Extruded` and add it to emboss it.
 // It is centred on the origin like the other profiles. `size` is the font size in mm: capitals are about 0.7 of it.
 //
-//     .cut(on: .top, depth: 0.6) { Text("FAHLO", size: 8) }                 // engraved
+//     .cut(on: .top, depth: 0.6) { Text("HELLO", size: 8) }                 // engraved
 //     Box(40, 20, 3).adding { Extruded(Text("v2", size: 6), h: 0.8).offset(z: 3) }  // embossed
 //
 // Any font installed on the Mac works, by its PostScript name, such as "Helvetica-Bold" or "Menlo-Regular".
