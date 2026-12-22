@@ -20,14 +20,14 @@
 import LetCADParts
 
 struct Case: Solid {
-    var width = 60.0, depth = 40.0, height = 25.0
+    var width = 60, depth = 40, height = 25
 
     var body: some Solid {
         Box(width, depth, height)
             .rounded(3, edges: .vertical)
             .hollow(wall: 2, open: .top)
             .cut(on: .front, from: .bottom) { USBC.cutout().at(y: 8) }
-            .subtracting { Hole.clearance(.m3, depth: 2).at(Pattern.corners(44, 24)).offset(z: 2) }
+            .subtracting { Hole.clearance(.m3, depth: 2).at(Pattern.corners(44, 24)).up(2) }
     }
 }
 ```
@@ -35,12 +35,13 @@ struct Case: Solid {
 - **Says what it is.** `Stack(.up)`, `.rounded(3, edges: .vertical)`, `.cut(on: .front)`: no corner coordinates to work out.
 - **Real geometry.** [OpenCascade](https://github.com/SecondMouseAU/OCCTSwift) solids with fillets, threads, lofts, sweeps and lettering, exported as STEP or STL.
 - **Sketches with constraints.** Say how lines and arcs relate, and a solver finds the points.
+- **Parts that fit each other.** `Container { Cube() }` measures what is inside, and an `Assembly` says how parts go together.
 - **Standard parts included.** Screws, nuts, inserts, bearings, extrusion and connectors, with holes that fit them.
 - **Plain Swift.** Diff it, review it, test it: `#expect(Case().volume > 0)`.
 
 ## Examples
 
-From two lines to a whole part. Click a picture for the full model, with sliders.
+From two lines to a whole model. Click a picture for the full model, with sliders.
 
 <table>
 <tr>
@@ -55,6 +56,30 @@ Box(60)
 </td>
 </tr>
 <tr>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/cube-in-box"><img src="docs/examples/cube-in-box.png" alt="Cube in a box"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/cube-in-box">Cube in a box</a></b><br>two parts, one around the other</td>
+<td>
+
+```swift
+struct Cube: Solid {
+    var body: some Solid { Box(80) }
+}
+
+struct Container: Solid {
+    @PartsBuilder var content: Parts
+
+    var body: some Solid {
+        Box(content.size + 18)  // fits what is in it
+            .hollow(wall: 8, open: .top)
+        content.up(8)
+    }
+}
+
+Container { Cube() }
+```
+
+</td>
+</tr>
+<tr>
 <td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20"><img src="docs/examples/lsh20.png" alt="Battery case"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20">Battery case</a></b><br>the cap: stacked, cut and engraved</td>
 <td>
 
@@ -64,7 +89,7 @@ Stack(.up) {
     Cylinder(r: 20.65, h: 21.05)
 }
 .subtracting {
-    Cylinder(r: 17.25, h: 26.05).offset(z: -1)
+    Cylinder(r: 17.25, h: 26.05).down(1)
 }
 .chamfered(0.8, edges: .top)
 .cut(on: .top, depth: 0.6) {
@@ -88,7 +113,7 @@ cup.extruded(h: 95, twist: 60)
         cup.offset(by: -2)
             .extruded(h: 93, twist: 60 * 93 / 95)
             .rotated(60 * 3 / 95)
-            .offset(z: 3)
+            .up(3)
     }
 ```
 
@@ -153,9 +178,9 @@ Box(74, 54, 30)
     .hollow(wall: 2, open: .top)
     .adding { Cylinder(d: 8.6, h: 30).at(posts) }
     .subtracting {
-        Hole.insert(.m3).at(posts).offset(z: 30)
+        Hole.insert(.m3).at(posts).up(30)
         Hole.clearance(.m5, depth: 2)
-            .at(Pattern.row(2, spacing: 42)).offset(z: 2)
+            .at(Pattern.row(2, spacing: 42)).up(2)
     }
     .cut(on: .front, from: .bottom) {
         USBC.cutout().at(y: 8)

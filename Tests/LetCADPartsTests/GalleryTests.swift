@@ -3,10 +3,28 @@ import Testing
 
 // The code beside the README's pictures, as it is written there. Each must still make the part in the picture:
 // the volumes, in mm³, are the ones letCAD Studio's examples have, whose sizes are a little less round.
+private struct Cube: Solid {
+    var body: some Solid { Box(80) }
+}
+
+private struct Container: Solid {
+    @PartsBuilder var content: Parts
+
+    var body: some Solid {
+        Box(content.size + 18)  // fits what is in it
+            .hollow(wall: 8, open: .top)
+        content.up(8)
+    }
+}
+
 private enum Gallery {
     @SolidBuilder static var cube: some Solid {
         Box(60)
             .rounded(8)
+    }
+
+    @SolidBuilder static var cubeInBox: some Solid {
+        Container { Cube() }
     }
 
     @SolidBuilder static var lsh20: some Solid {
@@ -15,7 +33,7 @@ private enum Gallery {
             Cylinder(r: 20.65, h: 21.05)
         }
         .subtracting {
-            Cylinder(r: 17.25, h: 26.05).offset(z: -1)
+            Cylinder(r: 17.25, h: 26.05).down(1)
         }
         .chamfered(0.8, edges: .top)
         .cut(on: .top, depth: 0.6) {
@@ -33,7 +51,7 @@ private enum Gallery {
                 cup.offset(by: -2)
                     .extruded(h: 93, twist: 60 * 93 / 95)
                     .rotated(60 * 3 / 95)
-                    .offset(z: 3)
+                    .up(3)
             }
     }
 
@@ -80,9 +98,9 @@ private enum Gallery {
             .hollow(wall: 2, open: .top)
             .adding { Cylinder(d: 8.6, h: 30).at(posts) }
             .subtracting {
-                Hole.insert(.m3).at(posts).offset(z: 30)
+                Hole.insert(.m3).at(posts).up(30)
                 Hole.clearance(.m5, depth: 2)
-                    .at(Pattern.row(2, spacing: 42)).offset(z: 2)
+                    .at(Pattern.row(2, spacing: 42)).up(2)
             }
             .cut(on: .front, from: .bottom) {
                 USBC.cutout().at(y: 8)
@@ -117,6 +135,7 @@ private enum Gallery {
     static var all: [(name: String, volume: Double?, expected: Double)] {
         [
             ("cube", cube.volume, 206798),
+            ("cube-in-box", cubeInBox.volume, 848032),
             ("lsh20", lsh20.volume, 11113),
             ("pen-cup", penCup.volume, 59250),
             ("bottle", bottle.volume, 39193),
