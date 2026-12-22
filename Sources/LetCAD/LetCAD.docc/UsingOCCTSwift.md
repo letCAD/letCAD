@@ -6,7 +6,12 @@ Reach OpenCascade directly for what letCAD doesn't have.
 
 letCAD is written on [OCCTSwift](https://github.com/SecondMouseAU/OCCTSwift), which brings
 OpenCascade to Swift. You can go from one to the other at any point. Add OCCTSwift to your package
-and import it beside LetCAD.
+and import it beside LetCAD. Use the copy letCAD uses, a frozen OCCTSwift 4.0.2, because a package
+can't have two:
+
+```swift
+.package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.1")
+```
 
 ### Use a shape as a solid
 
