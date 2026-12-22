@@ -9,7 +9,8 @@ let package = Package(
         .library(name: "LetCADParts", targets: ["LetCADParts"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/SecondMouseAU/OCCTSwift.git", exact: "4.0.2")
+        // our frozen copy of OCCTSwift 4.0.2, so its download can't disappear: its LETCAD.md says what differs
+        .package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.1")
     ],
     targets: [
         // a declarative way to write the model, like SwiftUI. It uses OCCTSwift only
