@@ -27,7 +27,7 @@ struct Case: Solid {
             .rounded(3, edges: .vertical)
             .hollow(wall: 2, open: .top)
             .cut(on: .front, from: .bottom) { USBC.cutout().at(y: 8) }
-            .subtracting { Hole.clearance(.m3, depth: 2).at(Pattern.corners(44, 24)).up(2) }
+            .subtracting { Hole.clearance(.m3, depth: 2).at(Pattern.corners(44, 24)).offset(z: 2) }
     }
 }
 ```
@@ -70,7 +70,7 @@ struct Container: Solid {
     var body: some Solid {
         Box(content.size + 18)  // fits what is in it
             .hollow(wall: 8, open: .top)
-        content.up(8)
+        content.offset(z: 8)
     }
 }
 
@@ -89,7 +89,7 @@ Stack(.up) {
     Cylinder(r: 20.65, h: 21.05)
 }
 .subtracting {
-    Cylinder(r: 17.25, h: 26.05).down(1)
+    Cylinder(r: 17.25, h: 26.05).offset(z: -1)
 }
 .chamfered(0.8, edges: .top)
 .cut(on: .top, depth: 0.6) {
@@ -113,7 +113,7 @@ cup.extruded(h: 95, twist: 60)
         cup.offset(by: -2)
             .extruded(h: 93, twist: 60 * 93 / 95)
             .rotated(60 * 3 / 95)
-            .up(3)
+            .offset(z: 3)
     }
 ```
 
@@ -178,9 +178,9 @@ Box(74, 54, 30)
     .hollow(wall: 2, open: .top)
     .adding { Cylinder(d: 8.6, h: 30).at(posts) }
     .subtracting {
-        Hole.insert(.m3).at(posts).up(30)
+        Hole.insert(.m3).at(posts).offset(z: 30)
         Hole.clearance(.m5, depth: 2)
-            .at(Pattern.row(2, spacing: 42)).up(2)
+            .at(Pattern.row(2, spacing: 42)).offset(z: 2)
     }
     .cut(on: .front, from: .bottom) {
         USBC.cutout().at(y: 8)
