@@ -13,14 +13,13 @@ extension Solid {
     // the preview as JSON, for the viewer
     public func previewJSON() -> String {
         let s = sketched(self)
-        var parts = s.parts
-        if let body = Sketched.union(s.solids) { parts.insert(SketchPart(name: "body", ghost: false, color: nil, node: body), at: 0) }
+        let parts = s.allParts
         var out: [String: Any] = [
             "version": 1,
             "parts": parts.map { part -> [String: Any] in
                 var p: [String: Any] = ["name": part.name, "ghost": part.ghost, "opaque": part.node.isOpaque, "node": part.node.json]
                 if let b = part.node.bounds(.identity) { p["bounds"] = b.json }
-                if let color = part.color { p["color"] = color }
+                if let paint = part.paint { p["color"] = paint.rgb }
                 return p
             },
             "issues": s.issues,
@@ -36,7 +35,7 @@ extension Solid {
 struct SketchPart {
     var name: String
     var ghost: Bool
-    var color: Int?
+    var paint: Paint?
     var node: SketchNode
 }
 
@@ -45,12 +44,20 @@ struct Sketched {
     var parts: [SketchPart] = []
     var issues: [String] = []  // what the preview shows differently from the exact model
     var wall: Double? = nil
+    var paint: Paint? = nil  // like `Rendered.paint`
 
     mutating func merge(_ other: Sketched) {
         solids += other.solids
         parts += other.parts
         issues += other.issues
         wall = wall ?? other.wall
+        paint = paint ?? other.paint
+    }
+
+    // the named parts, and the solids that are in none as "body"
+    var allParts: [SketchPart] {
+        guard let body = Sketched.union(solids) else { return parts }
+        return [SketchPart(name: "body", ghost: false, paint: paint, node: body)] + parts
     }
 
     static func union(_ nodes: [SketchNode]) -> SketchNode? {
@@ -77,7 +84,7 @@ struct Sketched {
 
 func sketched(_ solid: any Solid) -> Sketched {
     if let primitive = solid as? any Primitive { return primitive.sketch() }
-    return sketched(solid.body)
+    return sketched(solid.body).painted(by: solid)
 }
 
 // a boolean in the preview; like `boolean`, the tool's named parts are left out
@@ -94,7 +101,8 @@ func sketchNamed(_ input: Sketched, _ name: String, ghost: Bool, color: Int?) ->
     var r = input
     guard let node = r.fused() else { return r }
     r.solids = []
-    r.parts.insert(SketchPart(name: name, ghost: ghost, color: color, node: node), at: 0)
+    r.parts.insert(SketchPart(name: name, ghost: ghost, paint: color.map { Paint(rgb: $0) } ?? r.paint, node: node), at: 0)
+    r.paint = nil
     return r
 }
 
