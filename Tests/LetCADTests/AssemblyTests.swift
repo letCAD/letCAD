@@ -85,6 +85,22 @@ private struct Desk: Assembly {
         #expect(Container {}.content.size == .zero)
     }
 
+    @Test func onlyThePartsAskedFor() {
+        let names = { (only: Set<String>) in Desk().assembled().build(only: only).parts.map(\.name) }
+        #expect(names(["cube-2"]) == ["cube-2"])
+        #expect(names(["last", "part"]) == ["last", "part"])
+        #expect(names(["nothing"]) == [])
+        #expect(CubeInBox().build(only: ["cube"]).parts.map(\.name) == ["container", "cube"])  // one solid makes both
+        #expect(Desk().assembled().build().parts.count == 6)
+    }
+
+    @Test func aDraftLeavesOutThreads() throws {
+        let screw = Cylinder(d: 10, h: 20).threaded(core: 5, depth: 1, pitch: 3, from: 4, to: 16)
+        let draft = try #require(screw.build(draft: true)["body"]?.volume), exact = try #require(screw.build()["body"]?.volume)
+        #expect(abs(draft - 500 * Double.pi) < 1e-3 && exact > draft + 10)
+        #expect(screw.build(draft: true).issues.isEmpty)
+    }
+
     @Test func thePartsInAContainerArentPaintedByIt() {
         struct Bare: Solid { var body: some Solid { Box(5) } }
         #expect(Container { Bare() }.assembled().build().parts.map(\.color) == [0x5b8ec4, nil])

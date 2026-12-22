@@ -71,8 +71,18 @@ public struct Parts: Solid, Primitive {
     func render() -> Rendered {
         if let done = store.rendered { return done }
         var all = Rendered()
+        // the preview tells the names without building
+        let only = Building.only, names = only == nil ? [] : sketch().parts.map(\.name)
+        var kept: [String] = [], at = 0
         for solid in solids {
-            var r = LetCAD.render(solid)
+            if let only {
+                let count = sketched(solid).allParts.count, own = names.dropFirst(at).prefix(count)
+                at += count
+                if !own.isEmpty, only.isDisjoint(with: own) { continue }
+                kept += own
+            }
+            // an assembly is the parts it lists, so they are left out one by one
+            var r = Building.$only.withValue(solids.count == 1 && solid is any Assembly ? only : nil) { LetCAD.render(solid) }
             if !r.solids.isEmpty {
                 r = named(r, partName(r.owner), ghost: false, color: nil)
                 if !r.parts.isEmpty { r.parts[0].isNamedByType = true }
@@ -80,8 +90,9 @@ public struct Parts: Solid, Primitive {
             for i in r.parts.indices { r.parts[i].isApart = true }
             all.merge(r)
         }
-        let names = distinct(all.parts.map { ($0.name, $0.isNamedByType) })
-        for i in all.parts.indices { all.parts[i].name = names[i] }
+        // the same names as when every part is built
+        let given = kept.count == all.parts.count && only != nil ? kept : distinct(all.parts.map { ($0.name, $0.isNamedByType) })
+        for i in all.parts.indices { all.parts[i].name = given[i] }
         store.rendered = all
         return all
     }
