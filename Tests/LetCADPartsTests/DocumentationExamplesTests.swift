@@ -126,6 +126,25 @@ private struct Tray: Solid {
     }
 }
 
+private struct SwitchedTray: Solid {
+    var round = true
+
+    var body: some Solid {
+        if round {
+            Box(80, 50, 20).rounded(6, edges: .vertical)
+        } else {
+            Box(80, 50, 20)
+        }
+    }
+}
+
+@Test func documentedSwitchRoundsTheTray() throws {
+    let round = SwitchedTray().build(), square = SwitchedTray(round: false).build()
+    #expect(round.issues.isEmpty && square.issues.isEmpty)
+    let volumes = try [round, square].map { try #require($0.printed.first?.shape.volume) }
+    #expect(volumes[0] < volumes[1] && abs(volumes[1] - 80_000) < 1)
+}
+
 private struct Cup: Solid {
     let color = "#5b8ec4"
     let radius, height, wall: Double
