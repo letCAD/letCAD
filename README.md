@@ -238,6 +238,8 @@ Add the product `LetCAD`, or `LetCADParts` for the standard parts too. It needs 
 
 The [reference](docs/Reference.md) has every shape, modifier, edge rule and standard part.
 
+[letCAD next to FeatureScript](docs/FeatureScript.md) shows one part written both ways.
+
 ## Licence
 
 MIT. OCCTSwift and OpenCascade are LGPL 2.1 with an exception.
