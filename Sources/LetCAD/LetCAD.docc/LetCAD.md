@@ -120,6 +120,7 @@ letCAD itself needs only Swift: see <doc:CheckingAModel> to build and test a mod
 - ``Parts``
 - ``Color``
 - ``SolidColor``
+- ``Material``
 
 ### Checking
 
@@ -154,4 +155,5 @@ You rarely write these names: `some Solid` and `some Profile` cover them.
 
 - ``Picking``
 - ``PartColor``
+- ``PartMaterial``
 - ``CodeLine``

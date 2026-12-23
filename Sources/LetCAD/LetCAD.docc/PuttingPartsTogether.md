@@ -80,6 +80,17 @@ The content stays a part of its own. It isn't joined to the container.
 Cylinder(d: 30, h: 5).color("#e8994a").part("cap")
 ```
 
+### Materials
+
+`let material = Material.petg` in a struct says what its part is made of. For a shape without a struct, or something
+bought, use ``Solid/material(_:file:line:column:)``:
+
+```swift
+Cylinder(d: 34, h: 61).material(.custom(stiffness: 2000)).ghost("battery")
+```
+
+It changes nothing in the shape. letCAD Studio uses it in its tests of how far parts bend.
+
 ### Bought parts from a file
 
 ```swift

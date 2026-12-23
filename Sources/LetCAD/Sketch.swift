@@ -36,6 +36,7 @@ struct SketchPart {
     var name: String
     var ghost: Bool
     var paint: Paint?
+    var made: Made? = nil
     var node: SketchNode
     var isNamedByType = false, isApart = false  // like `Part`'s
 }
@@ -52,6 +53,7 @@ struct Sketched {
     var issues: [String] = []  // what the preview shows differently from the exact model
     var wall: Double? = nil
     var paint: Paint? = nil  // like `Rendered.paint`
+    var made: Made? = nil  // what the solids are made of, for the part they become
     var owner: String? = nil  // like `Rendered.owner`
     var tags: [SketchTag] = []  // like `Rendered.tags`
     var unsure = false  // a step was left out or drawn roughly, so its flat faces may not be where they will be, see FlatFaces
@@ -62,6 +64,7 @@ struct Sketched {
         issues += other.issues
         wall = wall ?? other.wall
         paint = paint ?? other.paint
+        made = made ?? other.made
         owner = owner ?? other.owner
         tags += other.tags
         unsure = unsure || other.unsure
@@ -70,7 +73,7 @@ struct Sketched {
     // the named parts, and the solids that are in none as "body"
     var allParts: [SketchPart] {
         guard let body = Sketched.union(solids) else { return parts }
-        return [SketchPart(name: "body", ghost: false, paint: paint, node: body)] + parts
+        return [SketchPart(name: "body", ghost: false, paint: paint, made: made, node: body)] + parts
     }
 
     static func union(_ nodes: [SketchNode]) -> SketchNode? {
@@ -102,7 +105,7 @@ func sketched(_ solid: any Solid) -> Sketched {
     if solid is any Assembly { return sketched(Parts([body])) }
     var s = sketched(body)
     if !s.solids.isEmpty { s.owner = typeName(of: solid) }
-    return s.painted(by: solid)
+    return s.painted(by: solid).made(by: solid)
 }
 
 // a boolean in the preview; like `boolean`, the tool's named parts are left out
@@ -121,8 +124,8 @@ func sketchNamed(_ input: Sketched, _ name: String, ghost: Bool, color: Int?) ->
     var r = input
     guard let node = r.fused() else { return r }
     r.solids = []
-    r.parts.insert(SketchPart(name: name, ghost: ghost, paint: color.map { Paint(rgb: $0) } ?? r.paint, node: node), at: 0)
-    (r.paint, r.owner) = (nil, nil)
+    r.parts.insert(SketchPart(name: name, ghost: ghost, paint: color.map { Paint(rgb: $0) } ?? r.paint, made: r.made, node: node), at: 0)
+    (r.paint, r.made, r.owner) = (nil, nil, nil)
     return r
 }
 

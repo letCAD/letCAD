@@ -267,6 +267,41 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(wrong.issues.contains { $0.contains("LetCADTests.swift") && $0.contains("#rrggbb") })
     }
 
+    private typealias Material = LetCAD.Material  // OCCTSwift has one too, for how a shape looks
+    private struct Shell: Solid {
+        let material = Material.petg
+        var body: some Solid {
+            Box(20)
+            Sphere(r: 2).ghost("ball")
+            Box(4).material(.abs).part("clip")
+            Box(4).part("tab")
+        }
+    }
+    private struct Pack: LetCAD.Assembly {
+        let material = Material.asa  // for what has none and isn't a part of its own, so for nothing here
+        var body: some LetCAD.Assembly {
+            Shell()
+            Cylinder(d: 34, h: 61).material(.custom("Cell", stiffness: 2000)).ghost("battery")
+            Plain()
+        }
+    }
+
+    @Test func aPartKnowsWhatItIsMadeOf() throws {
+        func made(_ solid: some Solid) -> [String: Material] { Dictionary(solid.partMaterials().map { ($0.name, $0.material) }, uniquingKeysWith: { a, _ in a }) }
+        #expect(Plain().material == .unknown && made(Plain().part("plain")) == [:])
+        #expect(made(Shell()) == ["body": .petg, "clip": .abs, "tab": .petg])
+        #expect(made(Pack()) == ["shell": .petg, "clip": .abs, "tab": .petg, "battery": .custom("Cell", stiffness: 2000)])
+        #expect(made(Box(5).material(.pla).material(.abs).part("a")) == ["a": .pla])  // further in wins
+        #expect(made(Box(20).subtracting { Shell() }.part("box")) == [:])  // a cut's tool isn't what it's made of
+        let line = #line; let cup = Box(10).rounded(1).material(.pla).part("cup")
+        #expect(cup.partMaterials() == [PartMaterial(name: "cup", material: .pla, owner: nil, at: CodeLine(file: "LetCADTests/LetCADTests.swift", line: line, column: 64))])
+        #expect(Shell().partMaterials().first?.owner == "Shell")
+        #expect(near(try #require(cup.volume), try #require(Box(10).rounded(1).volume)))
+        #expect(Box(5).material(.custom(stiffness: 0)).part("a").build().issues.count == 1)
+        #expect(Material.nylonPA12.code == "nylonPA12" && Material.custom(stiffness: 2000).code == "custom(stiffness: 2000)")
+        #expect(Material.custom("My \"foam\"", stiffness: 0.5, strength: 3, poisson: 0.1).code == #"custom("My \"foam\"", stiffness: 0.5, strength: 3, poisson: 0.1)"#)
+    }
+
     @Test func aColorIsWrittenAsHex() {
         #expect(("#E8994a" as Color).rgb == 0xe8994a)
         #expect(Color.red.rgb == 0xff0000)  // OCCTSwift's names work too

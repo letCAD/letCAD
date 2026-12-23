@@ -22,6 +22,8 @@ public protocol Solid {
     @SolidBuilder var body: Body { get }
     /// What it is shown in, `.automatic` unless the struct gives one, see Color.
     var color: ColorValue { get }
+    /// What it is made of, `.unknown` unless the struct says so, see Material.
+    var material: Material { get }
 }
 
 // The building blocks have no body: they make their geometry directly
@@ -33,7 +35,7 @@ extension Never: Solid {
     public typealias Body = Never
 }
 
-// The ones this library makes. Kept internal, so the public protocol stays `body` and `color`
+// The ones this library makes. Kept internal, so the public protocol stays `body`, `color` and `material`
 protocol Primitive {
     func render() -> Rendered
     func sketch() -> Sketched  // the instant preview, see Sketch.swift
@@ -45,7 +47,7 @@ func render(_ solid: any Solid) -> Rendered {
     if solid is any Assembly { return render(Parts([body])) }
     var r = render(body)
     if !r.solids.isEmpty { r.owner = typeName(of: solid) }
-    return r.painted(by: solid)
+    return r.painted(by: solid).made(by: solid)
 }
 
 // what a `build` was asked for

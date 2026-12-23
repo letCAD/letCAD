@@ -6,6 +6,7 @@
 
 - ``body-swift.property``
 - ``color-swift.property``
+- ``material-swift.property``
 - ``Body-swift.associatedtype``
 - ``ColorValue``
 
@@ -57,12 +58,14 @@
 
 - ``threaded(core:depth:pitch:crest:from:to:)``
 
-### Naming and Colouring Parts
+### Naming Parts, Colours and Materials
 
 - ``part(_:color:)``
 - ``ghost(_:color:)``
 - ``color(_:file:line:column:)``
 - ``partColors()``
+- ``material(_:file:line:column:)``
+- ``partMaterials()``
 - ``assembled()``
 
 ### Measuring
