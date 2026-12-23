@@ -33,8 +33,8 @@ private func handSection(r: Double, halfW: Double, straight: Double) -> [SIMD2<D
 }
 
 // The same section written as what it must be: the tube's arc, a bend that leaves it without a kink and
-// reaches the saddle's corner going straight up, and the lid across. The bend's radius is whatever that
-// takes, and it straightens and turns the other way when the tube is wider than the saddle.
+// reaches the lid's corner going straight up, and the lid across. The bend's radius is whatever that
+// takes, and it straightens and turns the other way when the tube is wider than the lid.
 func housingSection(r: Double, halfW: Double, straight: Double) -> Outline {
     Outline(mirroredAcross: .y) {
         let tube = Arc("tube"), bend = Arc("bend"), lid = Line("lid")
@@ -59,10 +59,10 @@ private func gap(_ a: [SIMD2<Double>], _ b: [SIMD2<Double>]) -> Double {
     return a.map { p in zip(b, b.dropFirst()).map { toSegment(p, $0, $1) }.min() ?? .infinity }.max() ?? 0
 }
 
-// the housing's sizes: a 38 mm saddle, and the tube from the cap's collar down to the battery's
-private let halfW = 19.0
-private func straight(collarR: Double, tubeR: Double) -> Double {
-    let clear = 1.08 * collarR
+// a 40 mm wide lid on a tube that goes from a wide end to a narrow one
+private let halfW = 20.0
+private func straight(wideR: Double, tubeR: Double) -> Double {
+    let clear = 1.08 * wideR
     return max(tubeR - 1, max(0, clear * clear - halfW * halfW).squareRoot())
 }
 
@@ -119,9 +119,9 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
     // MARK: - A capped tube housing
 
     @Test func theHousingSectionKeepsItsTangents() throws {
-        for (collarR, tubeR) in [(21.5, 19.0), (22.0, 17.5), (20.0, 15.0)] {
-            for r in [collarR, (collarR + tubeR) / 2, tubeR] {
-                let top = straight(collarR: collarR, tubeR: tubeR)
+        for (wideR, tubeR) in [(23.0, 20.0), (24.0, 18.0), (21.0, 16.0)] {
+            for r in [wideR, (wideR + tubeR) / 2, tubeR] {
+                let top = straight(wideR: wideR, tubeR: tubeR)
                 let o = housingSection(r: r, halfW: halfW, straight: top)
                 #expect(o.solved && o.notes.isEmpty, "r = \(r): \(o.notes)")
                 // tube, bend, lid, then the mirror image: lid, bend, tube
@@ -142,7 +142,7 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
                     #expect(abs(cross(tubeEnd, c - tubeEnd)) < 1e-6 * r * r)  // the bend's centre is on the tube's radius
                     #expect(near(c.y, end.y))  // and level with the corner, so it arrives vertical
                 case .line(let end):
-                    #expect(near(r, halfW, 1e-6) && near(end, [halfW, top]))  // straight only when the tube is as wide as the saddle
+                    #expect(near(r, halfW, 1e-6) && near(end, [halfW, top]))  // straight only when the tube is as wide as the lid
                 default:
                     Issue.record("the bend is an arc or a line")
                 }
@@ -153,8 +153,8 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
     @Test func theHousingSectionIsCloseToTheHandMadeOne() {
         // both are tangent at the tube and vertical at the corner; in between the B-spline's 0.45 is a guess
         var report: [String] = []
-        for r in [17.0, 19.0, 21.5] {
-            let top = straight(collarR: 21.5, tubeR: 19)
+        for r in [18.0, 20.0, 23.0] {
+            let top = straight(wideR: 23, tubeR: 20)
             let solved = housingSection(r: r, halfW: halfW, straight: top).points
             let hand = handSection(r: r, halfW: halfW, straight: top)
             let below = solved.filter { $0.y < top - 1e-9 }
@@ -166,18 +166,18 @@ private func straight(collarR: Double, tubeR: Double) -> Double {
     }
 
     @Test func theHousingLoftsThroughSolvedSections() throws {
-        // as `Outside` does, from the cap's collar to the tube: the same segments at every radius
-        let (collarR, tubeR) = (21.5, 18.5)
-        let top = straight(collarR: collarR, tubeR: tubeR)
+        // from the wide end to the narrow one: the same segments at every radius
+        let (wideR, tubeR) = (23.0, 19.0)
+        let top = straight(wideR: wideR, tubeR: tubeR)
         let sections = (0...6).map { i -> (z: Double, outline: Outline) in
             let t = Double(i) / 6
             let ease = t * t * t * (10 - 15 * t + 6 * t * t)
-            return (z: 12 * t, outline: housingSection(r: collarR + (tubeR - collarR) * ease, halfW: halfW, straight: top))
+            return (z: 12 * t, outline: housingSection(r: wideR + (tubeR - wideR) * ease, halfW: halfW, straight: top))
         }
         let made = render(Loft(sections))
         #expect(made.issues.isEmpty, "\(made.issues)")
         let volume = try #require(made.solids.first?.volume)
-        let least: Double = 12 * Double.pi * tubeR * tubeR, most: Double = 24 * collarR * (top + collarR)
+        let least: Double = 12 * Double.pi * tubeR * tubeR, most: Double = 24 * wideR * (top + wideR)
         #expect(volume > least && volume < most)
         #expect(render(Extruded(sections[0].outline, h: 6.5)).issues.isEmpty)
     }

@@ -41,11 +41,11 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
 
     @Test func stackPutsEachSolidOnTheOneBefore() throws {
         let battery = Stack(.up) {
-            Cylinder(d: 33.3, h: 59.4)
-            Cylinder(d: 8, h: 2.1)
+            Cylinder(d: 34, h: 59)
+            Cylinder(d: 8, h: 2)
         }
         let b = try #require(extent(battery))
-        #expect(near(b.min.z, 0) && near(b.max.z, 61.5))
+        #expect(near(b.min.z, 0) && near(b.max.z, 61))
 
         let spaced = try #require(extent(Stack(.right, spacing: 5) { Box(10); Box(10); Box(10) }))
         #expect(near(spaced.min.x, -5) && near(spaced.max.x, 35))
@@ -427,7 +427,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
     @Test func previewBoundsMatchTheExactOnes() throws {
         let solids: [any Solid] = [
             Box(60, 40, 25), Cylinder(d: 10, h: 4), Cone(d1: 8, d2: 2, h: 5), Sphere(r: 3),
-            Stack(.up) { Cylinder(d: 33.3, h: 59.4); Cylinder(d: 8, h: 2.1) },
+            Stack(.up) { Cylinder(d: 34, h: 59); Cylinder(d: 8, h: 2) },
             Stack(.right, spacing: 5) { Box(10); Cylinder(d: 6, h: 3); Box(10) },
             Box(20, 10, 2).rotated(30), Cylinder(d: 10, h: 20).rotated(90, around: .x).offset(y: 4),
             Box(10).offset(x: 10).mirrored(.x),

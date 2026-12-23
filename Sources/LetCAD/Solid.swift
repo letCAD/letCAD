@@ -7,8 +7,8 @@ import OCCTSwift
 /// struct Battery: Solid {
 ///     var body: some Solid {
 ///         Stack(.up) {
-///             Cylinder(d: 33.3, h: 59.4)
-///             Cylinder(d: 8, h: 2.1)
+///             Cylinder(d: 34, h: 59)
+///             Cylinder(d: 8, h: 2)
 ///         }
 ///     }
 /// }

@@ -73,8 +73,8 @@ A size that follows from others is a computed property, so it can't get out of s
 
 ```swift
 struct Battery: Solid {
-    var diameter = 33.3  // 20...40
-    var height = 61.5    // 40...80
+    var diameter = 34.0  // 20...40
+    var height = 61.0    // 40...80
 
     var radius: Double { diameter / 2 }
 

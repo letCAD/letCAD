@@ -1,6 +1,6 @@
 import OCCTSwift
 
-// Sizes are labelled: `d:` is a diameter and `r:` a radius, `Cylinder(d: 33.3, h: 59.4)`.
+// Sizes are labelled: `d:` is a diameter and `r:` a radius, `Cylinder(d: 34, h: 59)`.
 
 // Every building block is centred on the Z axis and stands on z = 0, except the sphere, which is centred
 // on the origin. Sizes are along X, Y and Z: width, depth, height.
@@ -33,7 +33,7 @@ public struct Box: Solid, Primitive {
 /// A cylinder around the Z axis, standing on z = 0.
 ///
 /// ```swift
-/// Cylinder(d: 33.3, h: 59.4)  // d: is a diameter, r: a radius
+/// Cylinder(d: 34, h: 59)  // d: is a diameter, r: a radius
 /// ```
 public struct Cylinder: Solid, Primitive {
     public typealias Body = Never
