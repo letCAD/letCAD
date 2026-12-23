@@ -29,7 +29,27 @@ without Studio.
 | `// 40...120` | a slider from 40 to 120 |
 | `// 40...120 Outer width` | the same, with a name of your own |
 | `// 3, 4, 5` | only these values |
-| `// toggle` | on or off, for a size that is 1 or 0 |
+
+### On or off
+
+A `var` that is `true` or `false` is a switch in Studio, without a comment:
+
+```swift
+struct Tray: Solid {
+    var round = true
+
+    var body: some Solid {
+        if round {
+            Box(80, 50, 20).rounded(6, edges: .vertical)
+        } else {
+            Box(80, 50, 20)
+        }
+    }
+}
+```
+
+Flipping the switch writes `true` or `false` in your code. To give it a name of your own, write
+`// toggle: Rounded corners` after it.
 
 ### Whole numbers are sizes
 
