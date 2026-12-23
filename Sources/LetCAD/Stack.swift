@@ -47,8 +47,8 @@ public enum Side: Sendable, CaseIterable {
 ///
 /// ```swift
 /// Stack(.up) {
-///     Cylinder(d: 33.3, h: 59.4)
-///     Cylinder(d: 8, h: 2.1)  // starts where the first ends
+///     Cylinder(d: 34, h: 59)
+///     Cylinder(d: 8, h: 2)  // starts where the first ends
 /// }
 /// ```
 ///

@@ -35,7 +35,7 @@ private struct Case: Solid {
 
 // The cup in "Exact solids, not triangles": true cylinders of the radii written in the code
 @Test func readmeCupIsExact() throws {
-    let cup = Cylinder(r: 20.65, h: 46.45).hollow(wall: 2, open: .top)
-    let exact = Double.pi * (20.65 * 20.65 * 46.45 - 18.65 * 18.65 * 44.45)
+    let cup = Cylinder(r: 21, h: 46.1).hollow(wall: 2, open: .top)
+    let exact = Double.pi * (21 * 21 * 46.1 - 19 * 19 * 44.1)
     #expect(abs(try #require(cup.volume) - exact) < 0.01)
 }

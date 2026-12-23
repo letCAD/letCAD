@@ -56,7 +56,7 @@ Studio draws each step straight from your code, on the graphics card, before any
 <td>
 
 ```swift
-Cylinder(r: 20.65, h: 46.45)
+Cylinder(r: 21, h: 46.1)
     .hollow(wall: 2, open: .top)
 ```
 
@@ -64,8 +64,8 @@ Cylinder(r: 20.65, h: 46.45)
 <td>
 
 ```
-CYLINDRICAL_SURFACE('',#32,20.65);
-CYLINDRICAL_SURFACE('',#134,18.65);
+CYLINDRICAL_SURFACE('',#32,21.);
+CYLINDRICAL_SURFACE('',#134,19.);
 ```
 
 </td>
@@ -137,20 +137,20 @@ Container { Cube() }
 </td>
 </tr>
 <tr>
-<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20"><img src="docs/examples/lsh20.png" alt="Battery case"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/lsh20">Battery case</a></b><br>the cap: stacked, cut and engraved</td>
+<td align="center" width="42%"><a href="https://github.com/letCAD/Studio/tree/main/Examples/battery-case"><img src="docs/examples/battery-case.png" alt="Battery case"></a><br><b><a href="https://github.com/letCAD/Studio/tree/main/Examples/battery-case">Battery case</a></b><br>the cap: stacked, cut and engraved</td>
 <td>
 
 ```swift
 Stack(.up) {
-    Cylinder(r: 18.45, h: 6)  // slides into the cup
-    Cylinder(r: 20.65, h: 21.05)
+    Cylinder(r: 18.8, h: 6)  // slides into the cup
+    Cylinder(r: 21, h: 20.9)
 }
 .subtracting {
-    Cylinder(r: 17.25, h: 26.05).offset(z: -1)
+    Cylinder(r: 17.6, h: 25.9).offset(z: -1)
 }
 .chamfered(0.8, edges: .top)
 .cut(on: .top, depth: 0.6) {
-    Text("LSH20", size: 8.4)
+    Text("D CELL", size: 8.5)
 }
 ```
 

@@ -37,7 +37,7 @@
         @SampleCode(destination: "https://github.com/letCAD/Studio/tree/main/Examples") {
             Whole models to open in letCAD Studio.
 
-            - [Battery case](https://github.com/letCAD/Studio/tree/main/Examples/lsh20)
+            - [Battery case](https://github.com/letCAD/Studio/tree/main/Examples/battery-case)
             - [Wrench](https://github.com/letCAD/Studio/tree/main/Examples/wrench)
             - [Phone stand](https://github.com/letCAD/Studio/tree/main/Examples/phone-stand)
         }

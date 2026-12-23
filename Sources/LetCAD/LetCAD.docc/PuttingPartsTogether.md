@@ -19,8 +19,8 @@ struct Cup: Solid {
 
 struct Cell: Solid {
     let color = "#1a9661"
-    let radius = 16.7
-    let height = 61.5
+    let radius = 17
+    let height = 61
 
     var body: some Solid { Cylinder(r: radius, h: height) }
 }

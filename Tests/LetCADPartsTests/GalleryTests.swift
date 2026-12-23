@@ -27,17 +27,17 @@ private enum Gallery {
         Container { Cube() }
     }
 
-    @SolidBuilder static var lsh20: some Solid {
+    @SolidBuilder static var batteryCase: some Solid {
         Stack(.up) {
-            Cylinder(r: 18.45, h: 6)  // slides into the cup
-            Cylinder(r: 20.65, h: 21.05)
+            Cylinder(r: 18.8, h: 6)  // slides into the cup
+            Cylinder(r: 21, h: 20.9)
         }
         .subtracting {
-            Cylinder(r: 17.25, h: 26.05).offset(z: -1)
+            Cylinder(r: 17.6, h: 25.9).offset(z: -1)
         }
         .chamfered(0.8, edges: .top)
         .cut(on: .top, depth: 0.6) {
-            Text("LSH20", size: 8.4)
+            Text("D CELL", size: 8.5)
         }
     }
 
@@ -136,7 +136,7 @@ private enum Gallery {
         [
             ("cube", cube.volume, 206798),
             ("cube-in-box", cubeInBox.volume, 848032),
-            ("lsh20", lsh20.volume, 11113),
+            ("battery-case", batteryCase.volume, 11113),
             ("pen-cup", penCup.volume, 59250),
             ("bottle", bottle.volume, 39193),
             ("wrench", wrench.volume, 7330),

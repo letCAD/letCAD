@@ -157,8 +157,8 @@ private struct Cup: Solid {
 
 private struct Cell: Solid {
     let color = "#1a9661"
-    let radius = 16.7
-    let height = 61.5
+    let radius = 17
+    let height = 61
 
     var body: some Solid { Cylinder(r: radius, h: height) }
 }
@@ -209,8 +209,8 @@ private enum Examples {
             .adding { Cylinder(d: 20, h: 18) }
             .subtracting { Cylinder(d: 10, h: 18) }),
         ("combining-stack", Stack(.up) {
-            Cylinder(d: 33.3, h: 59.4)
-            Cylinder(d: 8, h: 2.1)
+            Cylinder(d: 34, h: 59)
+            Cylinder(d: 8, h: 2)
         }),
         ("combining-repeat", Cylinder(d: 30, h: 10)
             .adding { Box(4, 4, 10).offset(x: 15).repeated(8) }),
