@@ -12,6 +12,7 @@ Built on [Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT), the open-sour
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-1c1d22?logo=apple&logoColor=white)
 ![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-f2b400)
+[![Documentation](https://img.shields.io/badge/docs-read-2f7de1)](https://swiftpackageindex.com/letCAD/letCAD/documentation)
 [![MIT](https://img.shields.io/badge/licence-MIT-4c9a5b)](LICENSE)
 
 <img src="docs/cube.gif" width="900" alt="A rounded cube in letCAD Studio: as the slider moves, the cube and the number in its Swift code change together">
@@ -236,7 +237,7 @@ Add the product `LetCAD`, or `Parts` for the standard parts too. It needs Xcode 
 
 ## Learn more
 
-- [Tutorials](Sources/LetCAD/LetCAD.docc/Tutorials) and articles: open this package in Xcode and choose Product > Build Documentation.
+- [Documentation](https://swiftpackageindex.com/letCAD/letCAD/documentation): three tutorials that build a model step by step, articles, and a page for every type.
 - [Reference](docs/Reference.md): every shape, modifier, edge rule and standard part on one page.
 - [letCAD Studio](https://github.com/letCAD/Studio), in the clip above: your model beside its code, with a slider for every size you mark.
 
