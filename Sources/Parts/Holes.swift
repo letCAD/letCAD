@@ -153,4 +153,14 @@ public enum Pattern {
     @_disfavoredOverload public static func row(_ count: Double, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
         row(Int(count.rounded()), spacing: spacing, along: axis)
     }
+
+    /// `columns` along X by `rows` along Y, `spacing` apart both ways, centred on the origin:
+    /// `Cylinder(d: 5, h: 2).at(Pattern.grid(4, 2, spacing: 8))`. The points go row by row, the front one first.
+    public static func grid(_ columns: Int, _ rows: Int, spacing: Double) -> [SIMD2<Double>] {
+        row(rows, spacing: spacing, along: .y).flatMap { y in row(columns, spacing: spacing).map { $0 + y } }
+    }
+
+    @_disfavoredOverload public static func grid(_ columns: Double, _ rows: Double, spacing: Double) -> [SIMD2<Double>] {
+        grid(Int(columns.rounded()), Int(rows.rounded()), spacing: spacing)
+    }
 }

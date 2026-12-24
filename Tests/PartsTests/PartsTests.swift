@@ -174,6 +174,8 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         #expect(corners.count == 4 && corners[2] == SIMD2(15, 10))
         #expect(Pattern.circle(6, d: 20).count == 6 && near(Pattern.circle(4, d: 20)[1].y, 10))
         #expect(Pattern.row(3, spacing: 10) == [SIMD2(-10, 0), SIMD2(0, 0), SIMD2(10, 0)])
+        #expect(Pattern.grid(3, 2, spacing: 10) == [SIMD2(-10, -5), SIMD2(0, -5), SIMD2(10, -5), SIMD2(-10, 5), SIMD2(0, 5), SIMD2(10, 5)])
+        #expect(Pattern.grid(1, 1, spacing: 10) == [SIMD2(0, 0)] && Pattern.grid(3, 0, spacing: 10).isEmpty)
         let plate = Box(40, 30, 3).subtracting { Hole.clearance(.m3, depth: 3).at(corners).offset(z: 3) }
         #expect(near((Box(40, 30, 3).volume ?? 0) - (plate.volume ?? 0), 4 * Double.pi / 4 * 3.4 * 3.4 * 3, 0.2))
     }
