@@ -583,6 +583,25 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(volume(render(Box(20).cut(on: .top, start: 0, depth: 5) { Rectangle(10, 10) })), 7500, 0.01))
     }
 
+    // the preview draws a skin where a cut ends exactly on the solid's edge, so there it goes a little past it
+    @Test func aCutThatEndsAtTheEdgeIsOpenInThePreview() throws {
+        func tool(_ solid: some Solid) throws -> Extent {
+            guard case .subtract(_, let tool)? = sketched(solid).solids.first else { throw CancellationError() }
+            return try #require(tool.bounds(.identity))
+        }
+        let block = Box(20)
+        for side in [Side.front, .back, .left, .right] {
+            let arch = try tool(block.cut(on: side, from: .bottom, start: 3, depth: 4) { Arch(8, h: 6) })
+            #expect(near(arch.min.z, -0.5) && near(arch.max.z, 10, 0.01), "\(side)")
+        }
+        #expect(near(try tool(block.cut(on: .top, from: .left, depth: 4) { Rectangle(6, 6).at(x: 3) }).min.x, -10.5))
+        #expect(near(try tool(block.cut(on: .back, from: .top, depth: 4) { Rectangle(6, 6).at(y: -3) }).max.z, 20.5))
+        // not where it stops short, only touches the edge with a curve, or already goes past
+        #expect(near(try tool(block.cut(on: .front, from: .bottom, depth: 4) { Rectangle(6, 6).at(y: 4) }).min.z, 1))
+        #expect(near(try tool(block.cut(on: .front, from: .bottom, depth: 4) { Circle(d: 6).at(y: 3) }).min.z, 0))
+        #expect(near(try tool(block.cut(on: .front, from: .bottom, depth: 4) { Rectangle(6, 6) }).min.z, -3))
+    }
+
     @Test func aCutThatStartsPastTheSolidSaysSo() {
         let cup = Box(40, 40, 20).hollow(wall: 2, open: .top)
         for solid in [cup.cut(on: .front, start: 5) { Circle(d: 4) }, Box(20).cut(on: .top, start: 25, depth: .all) { Circle(d: 4) },

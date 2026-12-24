@@ -177,8 +177,8 @@ extension Solid {
                 r.issues.append(past)
                 return r
             }
-            let place = SideFrame(side, b, origin).rigid.after(.translation(SIMD3(0, 0, -down)))
-            let tools = drawn.compactMap { $0.sketchTool(depth: reach) }.map { $0.placed(place) }
+            let frame = SideFrame(side, b, origin), place = frame.rigid.after(.translation(SIMD3(0, 0, -down)))
+            let tools = (drawn + drawn.flatMap { frame.openings($0, b) }).compactMap { $0.sketchTool(depth: reach) }.map { $0.placed(place) }
             guard !tools.isEmpty, let base = r.fused() else { return r }
             r.solids = [.subtract(base, Sketched.union(tools)!)]
             return r
@@ -221,6 +221,29 @@ struct SideFrame {
         case .right: (SIMD3(0, 1, 0), SIMD3(0, 0, 1))
         case .left: (SIMD3(0, -1, 0), SIMD3(0, 0, 1))
         }
+    }
+
+    // For the preview, which draws a skin over a cut that ends exactly where the solid does: a strip along each straight edge of
+    // the profile that lies on the edge of the side, a little into the profile and out of the solid
+    func openings(_ profile: any Profile, _ b: Extent) -> [any Profile] {
+        guard let around = profile.sketchTool(depth: 1)?.bounds(.identity) else { return [] }
+        let (u, v) = SideFrame.axes(side), low = b.min - point, high = b.max - point
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
+        var strips: [any Profile] = []
+        for (i, axis) in [u, v].enumerated() {
+            let ends = [(low * axis).sum(), (high * axis).sum()]
+            for (edge, out) in [(ends.min()!, -1.0), (ends.max()!, 1.0)] where near(out < 0 ? around.min[i] : around.max[i], edge) {
+                let wide = SideFrame.margin + min(SideFrame.margin, around.size[i]) / 2, middle = edge + out * (SideFrame.margin - wide / 2)
+                for c in profile.contours {
+                    for j in c.outer.indices where !c.curved[0].contains(j) {
+                        let p = c.outer[j], q = c.outer[(j + 1) % c.outer.count], long = abs(p[1 - i] - q[1 - i]), at = (p[1 - i] + q[1 - i]) / 2
+                        guard near(p[i], edge), near(q[i], edge), long > 1e-6 else { continue }
+                        strips.append(i == 0 ? Rectangle(wide, long).at(x: middle, y: at) : Rectangle(long, wide).at(x: at, y: middle))
+                    }
+                }
+            }
+        }
+        return strips
     }
 
     // a tool made with x right, y up and z out of the solid, moved onto this side
