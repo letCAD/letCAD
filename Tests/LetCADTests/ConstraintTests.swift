@@ -256,6 +256,51 @@ private func straight(wideR: Double, tubeR: Double) -> Double {
         }
         #expect(o.notes.contains { $0.contains("starts and ends on it") })
     }
+
+    // MARK: - The sketch as the viewer draws it
+
+    // the sketches in the preview of what stands on them
+    private func sketches(_ solid: some Solid) throws -> [[String: Any]] {
+        let tree = try #require(try JSONSerialization.jsonObject(with: Data(solid.previewJSON().utf8)) as? [String: Any])
+        return tree["sketches"] as? [[String: Any]] ?? []
+    }
+
+    private func plate(_ rules: @escaping (_ right: Line, _ left: Line) -> [Constraint]) -> Outline {
+        Outline {
+            let bottom = Line("bottom"), right = Line("right"), top = Line("top"), left = Line("left")
+            bottom.horizontal; top.horizontal; right.vertical; left.vertical
+            bottom.start == [0, 0]
+            bottom.length == 30
+            rules(right, left)
+        }
+    }
+
+    @Test func thePreviewHasTheSketchOnceWithItsSidesAndRules() throws {
+        let o = plate { right, _ in [right.length == 20] }
+        let all = try sketches(Group { o.extruded(h: 5); o.extruded(h: 2) })
+        #expect(all.count == 1)
+        let sides = try #require(all.first?["sides"] as? [[String: Any]])
+        #expect(sides.map { $0["name"] as? String } == ["bottom", "right", "top", "left"])
+        #expect(near(sides[1]["length"] as? Double ?? 0, 20) && (sides[1]["start"] as? [Double])?.first.map { near($0, 30) } == true)
+        #expect(sides.allSatisfy { ($0["free"] as? [String])?.isEmpty == true && $0["file"] as? String == "ConstraintTests.swift" && $0["line"] as? Int == sides[0]["line"] as? Int })
+        let rules = try #require(all.first?["rules"] as? [[String: Any]])
+        #expect(rules.count == 7 && rules.allSatisfy { $0["state"] as? String == "holds" })
+        #expect(rules.last?["label"] as? String == "right length = 20" && rules.last?["sides"] as? [Int] == [1])
+        #expect(all[0]["ways"] as? Int == 0 && all[0]["solved"] as? Bool == true)
+        #expect(try sketches(Extruded(Outline([[0, 0], [5, 0], [5, 5]]), h: 2)).isEmpty)  // drawn by hand, without rules
+    }
+
+    @Test func whatIsLeftFreeAndWhatDisagreesIsMarked() throws {
+        let open = try #require(sketches(plate { _, _ in [] }.extruded(h: 5)).first)
+        let free = (open["sides"] as? [[String: Any]])?.map { $0["free"] as? [String] ?? [] }
+        #expect(open["ways"] as? Int == 1 && free?[1] == ["length"] && free?[0] == [])
+
+        // it can't be made, and is still drawn, with the rule that is one too many
+        let wrong = try #require(sketches(plate { right, left in [right.length == 20, left.length == 25] }.extruded(h: 5)).first)
+        let states = (wrong["rules"] as? [[String: Any]])?.map { $0["state"] as? String }
+        #expect(wrong["solved"] as? Bool == false && states?.last == "broken" && states?.dropLast().allSatisfy { $0 == "holds" } == true)
+        #expect((wrong["sides"] as? [Any])?.count == 4 && (wrong["notes"] as? [String])?.count == 1)
+    }
 }
 
 private func cross(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double { a.x * b.y - a.y * b.x }

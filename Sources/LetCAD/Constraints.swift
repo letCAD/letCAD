@@ -149,10 +149,12 @@ public class Stroke {
     let kind: String
     private(set) var number = 0
     fileprivate(set) weak var drawing: Drawing?
+    let at: CodeLine  // where it is made in the code
     var curvatureUnknown: Unknown? { if case .unknown(let u) = bend.op { u } else { nil } }
 
-    init(_ name: String?, kind: String, bend: Node?) {
+    init(_ name: String?, kind: String, bend: Node?, at: CodeLine) {
         self.name = name
+        self.at = at
         self.kind = kind
         x = Unknown(.length, "start", 0)
         y = Unknown(.length, "start", 0)
@@ -212,7 +214,9 @@ public class Stroke {
 
 /// A straight side of a sketch drawn by its rules. Its name is used in the notes.
 public final class Line: Stroke {
-    public init(_ name: String? = nil) { super.init(name, kind: "line", bend: .constant(0)) }
+    public init(_ name: String? = nil, file: String = #fileID, line: Int = #line, column: Int = #column) {
+        super.init(name, kind: "line", bend: .constant(0), at: CodeLine(file: file, line: line, column: column))
+    }
 
     /// The line is level.
     public var horizontal: Constraint { Constraint(rows: [direction.node.apply(.sin)], label: "\(title) horizontal") }
@@ -231,12 +235,14 @@ public final class Line: Stroke {
 /// A round side of a sketch drawn by its rules. Its name is used in the notes.
 public final class Arc: Stroke {
     /// Free to bend either way, by as much as the rules need.
-    public init(_ name: String? = nil) { super.init(name, kind: "arc", bend: nil) }
+    public init(_ name: String? = nil, file: String = #fileID, line: Int = #line, column: Int = #column) {
+        super.init(name, kind: "arc", bend: nil, at: CodeLine(file: file, line: line, column: column))
+    }
 
     /// A fixed radius, turning left (counterclockwise, the way an outline goes round) or right.
-    public init(_ name: String? = nil, r: Double, turning: Turn = .left) {
+    public init(_ name: String? = nil, r: Double, turning: Turn = .left, file: String = #fileID, line: Int = #line, column: Int = #column) {
         Drawing.current?.sizes.append(r)
-        super.init(name, kind: "arc", bend: .constant(r > 0 ? (turning == .left ? 1 : -1) / r : 0))
+        super.init(name, kind: "arc", bend: .constant(r > 0 ? (turning == .left ? 1 : -1) / r : 0), at: CodeLine(file: file, line: line, column: column))
     }
 
     /// Its radius, positive when it turns left and negative when it turns right.
@@ -280,6 +286,7 @@ struct SketchResult {
     var notes: [String] = []
     var failed = false
     var iterations = 0
+    var drawn: DrawnSketch? = nil  // for the viewer
 }
 
 final class Drawing: @unchecked Sendable {  // used by one thread, while its Outline is made
@@ -307,8 +314,12 @@ final class Drawing: @unchecked Sendable {  // used by one thread, while its Out
         func fail(_ note: String) -> SketchResult {
             result.failed = true
             result.notes.append(note)
+            let notes = result.notes
+            result.drawn?.notes = notes
+            result.drawn?.solved = false
             return result
         }
+        result.drawn = DrawnSketch(mirror: mirror)
         guard !strokes.isEmpty else { return fail("An Outline { } needs at least one Line or Arc") }
         if mirror == .z { return fail("An outline is mirrored across .x or .y") }
         let problems = rules.compactMap(\.problem)
@@ -347,12 +358,20 @@ final class Drawing: @unchecked Sendable {  // used by one thread, while its Out
         for (u, v) in zip(unknowns, solution.x) { u.value = v }
         let (_, jacobian) = tape.jacobian(solution.x)
         let analysis = Solver.analyse(jacobian, scale: scale)
-        let twice = Array(Set(analysis.dependent.map { owner[$0] })).sorted().map { all[$0].label }
+        let again = Array(Set(analysis.dependent.map { owner[$0] })).sorted()
+        let twice = again.map { all[$0].label }
+        let off = Set(solution.residuals.enumerated().filter { !(abs($0.element) <= 1e-6) }.map { owner[$0.offset] }).sorted()
+        // when they disagree, the rule that is one too many is named before those the solver couldn't meet
+        let broken = solution.converged ? [] : again.first.map { [$0] } ?? off
+        result.drawn = DrawnSketch(strokes, x: solution.x, free: Set(analysis.free), ways: unknowns.count - analysis.rank, mirror: mirror,
+                                   rules: all.indices.dropFirst(joints.count).map { i in
+            let touched = Set(all[i].rows.flatMap(Drawing.unknowns).compactMap { $0.owner?.number })
+            return .init(label: all[i].label, strokes: touched.map { $0 - 1 }.sorted(), state: broken.contains(i) ? .broken : again.contains(i) ? .twice : .holds)
+        })
 
         guard solution.converged else {
             // the first rule the ones before it already decide is the one that disagrees with them
             if let first = twice.first { return fail("\(first) can't hold together with the rules before it") }
-            let off = Set(solution.residuals.enumerated().filter { abs($0.element) > 1e-6 }.map { owner[$0.offset] }).sorted()
             let mine = off.filter { $0 >= joints.count }
             return fail("These rules can't all hold: " + (mine.isEmpty ? off : mine).prefix(4).map { all[$0].label }.joined(separator: ", "))
         }
@@ -384,6 +403,8 @@ final class Drawing: @unchecked Sendable {  // used by one thread, while its Out
             let flip = { (p: SIMD2<Double>) in mirror == .y ? SIMD2(-p.x, p.y) : SIMD2(p.x, -p.y) }
             halves += halves.reversed().map { (flip($0.to), flip($0.middle), flip($0.from), $0.straight) }
         }
+        let notes = result.notes
+        result.drawn?.notes = notes
         result.segments = halves.map { $0.straight ? .line(to: $0.to) : .arc(through: $0.middle, to: $0.to) }
         return result
     }
@@ -538,5 +559,6 @@ extension Outline {
         self.init(result.start, result.segments)
         notes = result.notes
         solved = !result.failed
+        drawn = result.drawn
     }
 }
