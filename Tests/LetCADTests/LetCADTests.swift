@@ -80,6 +80,45 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(Box(10).fillet(1, edges: .vertical).build().issues.isEmpty)
     }
 
+    // half the width, where the roundings meet: OpenCascade refuses most of these at exactly that radius
+    @Test func aRoundingCanBeHalfTheWidth() throws {
+        func arch(_ w: Double, _ h: Double, _ d: Double) -> Modified {
+            Arch(w, h: h).extruded(h: d).placed(on: Plane(at: [0, d / 2, 0], facing: .front))
+        }
+        for (w, h, d) in [(17.0, 8.5, 20.0), (5, 10, 8), (33, 20, 40), (8, 0.5, 12)] {
+            let r = w / 2
+            let r1 = render(arch(w, h, d).fillet(r, edges: .front.excluding(.bottom)))
+            let back = (w * h + .pi * r * r / 2) * (d - r)
+            let front = .pi * r * r / 2 * h + .pi * r * r * r / 3  // half a cylinder, and a quarter of a sphere on it
+            #expect(r1.issues.isEmpty, "\(r1.issues)")
+            #expect(near(volume(r1) / (back + front), 1, 2e-3), "\(w) x \(h): \(volume(r1)), not \(back + front)")
+            // what is outside is known to be outside: later cuts depend on it, and it goes wrong before the shape looks wrong
+            let shape = try #require(r1.solids.first)
+            var wrong = 0
+            for i in 0..<20 { for j in 0..<20 { for k in 0..<20 {
+                let p = SIMD3((Double(i) + 0.5) / 20 * 2.2 * r - 1.1 * r, (Double(j) + 0.5) / 20 * 1.1 * r - 0.1 * r - d / 2, (Double(k) + 0.5) / 20 * (h + 1.1 * r))
+                let up = max(p.z - h, 0), along = max(r - d / 2 - p.y, 0)
+                let reach = (p.x * p.x + up * up + along * along).squareRoot() / r
+                if abs(reach - 1) > 0.02, (shape.classify(point: p) == .inside) != (reach < 1) { wrong += 1 }
+            } } }
+            #expect(wrong == 0, "\(w) x \(h): \(wrong) points on the wrong side")
+            // a cut across the round end divides it in two
+            let block = Box(w, 3 * d, h + w).offset(x: w / 2 + r / 10), arch = arch(w, h, d).fillet(r, edges: .front.excluding(.bottom))
+            let halves = volume(render(arch.subtracting { block })) + volume(render(arch.intersecting { block }))
+            #expect(near(halves / volume(r1), 1, 1e-6))
+            // the steps after it work too: a hole through the tip, and the back rounded
+            let after = render(arch.fillet(r / 10, edges: .back.excluding(.bottom))
+                .subtracting { Cylinder(d: r / 4, h: 3 * d).rotated(90, around: .x).offset(y: 1.5 * d, z: h) })
+            #expect(after.issues.isEmpty && after.solids.first?.isValid == true, "\(after.issues)")
+        }
+        let ball = render(Box(20).fillet(10))
+        #expect(ball.issues.isEmpty && near(volume(ball) / (4000 * .pi / 3), 1, 3e-3))
+        #expect(render(Box(17, 40, 30).fillet(8.5, edges: .top)).issues.isEmpty)
+        #expect(render(Box(20).fillet([(10, .all)])).issues.isEmpty)
+        // more than half still doesn't fit, and says so
+        #expect(render(Box(20).fillet(10.1)).issues.count == 1)
+    }
+
     @Test func hollowLeavesWalls() throws {
         let cup = Box(60, 40, 25).hollow(wall: 2, open: .top)
         let built = cup.build()
@@ -515,6 +554,42 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(r.issues.isEmpty && near(volume(r), 8000 - 500, 0.01))
         let through = render(Box(20).cut(on: .front, depth: .all) { Circle(d: 4) })
         #expect(near(volume(through), 8000 - .pi * 4 * 20, 0.05))
+    }
+
+    @Test func aCutCanStartBelowTheSurface() throws {
+        for side in Side.allCases {
+            let solid = Box(20).cut(on: side, start: 3, depth: 4) { Rectangle(10, 6) }
+            let r = render(solid)
+            #expect(r.issues.isEmpty && near(volume(r), 8000 - 240, 0.01))
+            // closed on the outside, open from 3 to 7 mm in
+            let shape = try #require(r.solids.first)
+            let face = SIMD3(0, 0, 10) + side.normal * 10
+            let inside = [1.0, 2.99, 3.01, 6.99, 7.01].map { shape.classify(point: face - side.normal * $0) == .inside }
+            #expect(inside == [true, true, false, false, true], "\(side): \(inside)")
+            // the instant preview takes the same piece away
+            guard case .subtract(_, let tool)? = sketched(solid).solids.first else { Issue.record("no cut in the preview"); continue }
+            let b = try #require(tool.bounds(.identity)), i = side.axis.index
+            let ends = [b.min[i], b.max[i]].map { abs($0 - face[i]) }.sorted()
+            #expect(near(ends[0], 3, 1e-6) && near(ends[1], 7, 1e-6))
+        }
+        // a pocket thinner than the margin tools have, and one that opens at the bottom
+        #expect(near(volume(render(Box(20).cut(on: .top, start: 2, depth: 0.2) { Circle(d: 10) })), 8000 - .pi * 25 * 0.2, 0.01))
+        #expect(near(volume(render(Box(20).cut(on: .back, from: .bottom, start: 3, depth: 4) { Rectangle(8, 14).at(y: 7) })), 8000 - 448, 0.01))
+        // to the far side, and through a hollow's wall
+        #expect(near(volume(render(Box(20).cut(on: .top, start: 5, depth: .all) { Rectangle(10, 10) })), 8000 - 1500, 0.01))
+        let box = Box(40, 40, 20).hollow(wall: 2, open: .top), full = volume(render(box))
+        #expect(near(volume(render(box.cut(on: .front, start: 0.5) { Rectangle(4, 4) })), full - 24, 0.01))
+        // from the surface, it is the cut there always was
+        #expect(near(volume(render(Box(20).cut(on: .top, start: 0, depth: 5) { Rectangle(10, 10) })), 7500, 0.01))
+    }
+
+    @Test func aCutThatStartsPastTheSolidSaysSo() {
+        let cup = Box(40, 40, 20).hollow(wall: 2, open: .top)
+        for solid in [cup.cut(on: .front, start: 5) { Circle(d: 4) }, Box(20).cut(on: .top, start: 25, depth: .all) { Circle(d: 4) },
+                      Box(20).cut(on: .top, start: 25, depth: 2) { Circle(d: 4) }] {
+            let r = render(solid)
+            #expect(r.issues.count == 1 && r.solids.count == 1, "\(r.issues)")
+        }
     }
 
     @Test func edgesArePickedByWhatTheyAre() throws {

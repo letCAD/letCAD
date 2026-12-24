@@ -116,23 +116,46 @@ extension Solid {
     /// }
     /// ```
     ///
+    /// `start` leaves that much of the side whole and begins below it, for a pocket that is closed on the outside.
+    /// `depth` is measured from there:
+    ///
+    /// ```swift
+    /// .cut(on: .back, from: .bottom, start: 3, depth: 4) {
+    ///     Rectangle(8.2, 13).at(y: 6.5)  // a nut slides in from below, behind 3 mm of plastic
+    /// }
+    /// ```
+    ///
     /// The side is the solid's bounding box side, so it stays right when sizes change.
-    public func cut(on side: Side, from origin: Origin = .center, depth: Depth = .wall,
+    public func cut(on side: Side, from origin: Origin = .center, start: Double = 0, depth: Depth = .wall,
                     @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
-        let drawn = profiles()
+        let drawn = profiles(), start = max(start, 0), step = "Cutting through the \(side)"
+        // how far into the solid it ends: exactly the depth asked for, or a little past the far side so the cut is clean
+        func end(_ b: Extent, _ wall: Double?) -> Double {
+            switch depth {
+            case .mm(let d): start + d
+            case .all: b.size[side.axis.index] + SideFrame.margin
+            case .wall: wall.map { $0 + 1 } ?? b.size[side.axis.index] + SideFrame.margin
+            }
+        }
+        // a tool goes from its depth to the margin above 0: from the surface that margin is outside, further in it moves down
+        // to `start` exactly
+        func tool(to end: Double) -> (depth: Double, down: Double) {
+            start > 0 ? (end - start - SideFrame.margin, start + SideFrame.margin) : (end, 0)
+        }
+        func isPast(_ end: Double) -> Bool { start > 0 && end <= start }
+        let past = "\(step) starts \(start) mm in, where there is nothing left to cut"
         return Modified(self, { input in
             guard let b = input.bounds else { return input }
-            let frame = SideFrame(side, b, origin)
-            // into the solid: exactly the depth asked for, or a little past the far side so the cut is clean
-            let reach: Double = switch depth {
-            case .mm(let d): d
-            case .all: b.size[side.axis.index] + SideFrame.margin
-            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index] + SideFrame.margin
+            let frame = SideFrame(side, b, origin), end = end(b, input.wall), (reach, down) = tool(to: end)
+            var r = input
+            guard !isPast(end) else {
+                r.issues.append(past)
+                return r
             }
             var tools = Rendered()
             for profile in drawn {
                 tools.issues += profile.notes
-                guard let local = profile.solid(depth: reach) else {
+                guard let made = profile.solid(depth: reach), let local = down > 0 ? made.translated(by: SIMD3(0, 0, -down)) : made else {
                     tools.issues.append("\(profile) could not be made")
                     continue
                 }
@@ -142,22 +165,20 @@ extension Solid {
                 }
                 tools.solids.append(placed)
             }
-            var r = input
             r.issues += tools.issues
             tools.issues = []
             guard !tools.solids.isEmpty else { return r }
-            return boolean(r, Group([tools.fused()]), "Cutting through the \(side)", mustShrink: true) { $0 - $1 }
+            return boolean(r, Group([tools.fused()]), step, mustShrink: true) { $0 - $1 }
         }, preview: { input in
             var r = input
             guard let b = input.bounds else { return input }
-            let frame = SideFrame(side, b, origin)
-            // into the solid: exactly the depth asked for, or a little past the far side so the cut is clean
-            let reach: Double = switch depth {
-            case .mm(let d): d
-            case .all: b.size[side.axis.index] + SideFrame.margin
-            case .wall: input.wall.map { $0 + 1 } ?? b.size[side.axis.index] + SideFrame.margin
+            let end = end(b, input.wall), (reach, down) = tool(to: end)
+            guard !isPast(end) else {
+                r.issues.append(past)
+                return r
             }
-            let tools = drawn.compactMap { $0.sketchTool(depth: reach) }.map { $0.placed(frame.rigid) }
+            let place = SideFrame(side, b, origin).rigid.after(.translation(SIMD3(0, 0, -down)))
+            let tools = drawn.compactMap { $0.sketchTool(depth: reach) }.map { $0.placed(place) }
             guard !tools.isEmpty, let base = r.fused() else { return r }
             r.solids = [.subtract(base, Sketched.union(tools)!)]
             return r
@@ -360,6 +381,36 @@ public struct Slot: Profile, ProfilePrimitive {
     func contour() -> [Contour] { outline?.contour() ?? [] }
 }
 
+/// Round on top and straight down to its base, like a doorway: `width` across, with straight sides `h` high and a half circle on
+/// them. `h` is also how high the middle of the round is, so an arch around a screw takes the screw's height:
+///
+/// ```swift
+/// Arch(17, h: 8.5).extruded(h: 20)
+/// .cut(on: .back, from: .bottom) { Arch(11, h: 8.5) }  // open at the bottom, round over the top
+/// ```
+///
+/// Unlike the other profiles it stands on y = 0, centred across.
+public struct Arch: Profile, ProfilePrimitive {
+    public var width, height: Double
+    /// `width` across, with straight sides `h` high. The round adds half the width on top.
+    public init(_ width: Double, h height: Double) { (self.width, self.height) = (width, height) }
+    public var description: String { "Arch \(width) x \(height)" }
+
+    // from the left of the base, counterclockwise; half a circle when it has no straight sides
+    private var outline: Outline? {
+        guard width > 0, height >= 0 else { return nil }
+        let r = width / 2
+        let round = Outline.Segment.arc(through: [0, height + r], to: [-r, height])
+        return height > 1e-6 ? Outline(from: [-r, 0], .line(to: [r, 0]), .line(to: [r, height]), round)
+            : Outline(from: [-r, 0], .line(to: [r, 0]), .arc(through: [0, r], to: [-r, 0]))
+    }
+
+    func tool(depth: Double) -> Shape? { outline?.tool(depth: depth) }
+    func preview(depth: Double) -> SketchNode? { outline?.preview(depth: depth) }
+    func flatten() -> Flat { outline?.flatten() ?? Flat() }
+    func contour() -> [Contour] { outline?.contour() ?? [] }
+}
+
 /// A profile moved and turned on its side.
 public struct PlacedProfile: Profile, ProfilePrimitive {
     let profile: any Profile
@@ -392,7 +443,7 @@ public struct PlacedProfile: Profile, ProfilePrimitive {
 }
 
 extension Profile {
-    /// Where its centre goes, from the origin chosen in `cut(on:from:)`.
+    /// Where its centre goes, or the middle of an `Arch`'s base, from the origin chosen in `cut(on:from:)`.
     public func at(x: Double = 0, y: Double = 0) -> PlacedProfile { PlacedProfile(profile: self, x: x, y: y, degrees: 0) }
 
     /// Turned counterclockwise as you look at the side.

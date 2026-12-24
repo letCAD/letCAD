@@ -14,6 +14,7 @@ import LetCAD
 public struct Hole: Solid {
     enum Kind {
         case plain(diameter: Double)
+        case drilled(diameter: Double, tip: Double)
         case counterbore(hole: Double, bore: Double, boreDepth: Double)
         case countersink(hole: Double, top: Double)
         case nutTrap(hole: Double, acrossFlats: Double, pocket: Double)
@@ -32,9 +33,16 @@ public struct Hole: Solid {
         Hole(kind: .plain(diameter: size.tapDrill), depth: depth)
     }
 
-    /// Any round hole.
-    public static func drilled(d diameter: Double, depth: Double) -> Hole {
-        Hole(kind: .plain(diameter: diameter), depth: depth)
+    /// Any round hole. `tip` ends it in the cone a drill leaves, by the drill's angle in degrees: 118 for most, 135 for hard
+    /// metal. The cone goes below `depth`, which is how deep the hole is at its full width. Without it, the bottom is flat.
+    ///
+    /// ```swift
+    /// Hole.drilled(d: 5, depth: 12, tip: 118)
+    /// ```
+    public static func drilled(d diameter: Double, depth: Double, tip: Double? = nil) -> Hole {
+        // an angle no cone has is a flat bottom, as 180 is
+        guard let tip, tip > 0, tip < 180 else { return Hole(kind: .plain(diameter: diameter), depth: depth) }
+        return Hole(kind: .drilled(diameter: diameter, tip: tip), depth: depth)
     }
 
     /// The head a counterbore is for.
@@ -72,7 +80,7 @@ public struct Hole: Solid {
     /// The widest it is, at the surface.
     public var diameter: Double {
         switch kind {
-        case .plain(let d): d
+        case .plain(let d), .drilled(let d, _): d
         case .counterbore(_, let bore, _): bore
         case .countersink(_, let top): top
         case .nutTrap(_, let flats, _): flats / (3.0.squareRoot() / 2)
@@ -83,6 +91,10 @@ public struct Hole: Solid {
         switch kind {
         case .plain(let d):
             Cylinder(d: d, h: depth + 1).offset(z: -depth)
+        case .drilled(let d, let tip):
+            let cone = d / 2 / tan(tip / 2 * .pi / 180)
+            Cylinder(d: d, h: depth + 1).offset(z: -depth)
+            Cone(d1: 0, d2: d, h: cone).offset(z: -depth - cone)
         case .counterbore(let hole, let bore, let boreDepth):
             Cylinder(d: hole, h: depth + 1).offset(z: -depth)
             Cylinder(d: bore, h: boreDepth + 1).offset(z: -boreDepth)

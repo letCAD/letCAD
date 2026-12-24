@@ -282,9 +282,19 @@ private struct OldEdges {
 
 func length(_ v: SIMD3<Double>) -> Double { (v * v).sum().squareRoot() }
 
+// OpenCascade refuses many roundings that meet exactly in the middle, as in a round end, where the face between them would
+// have no width at all. A thousandth smaller they work: 0.01 mm on a 10 mm radius. Closer than that also makes a solid, and one
+// that looks right, but OpenCascade then takes some points outside it for inside, which later cuts depend on.
+private let nearlyFull = 0.999
+
 extension Solid {
-    /// Rounds the chosen edges. A radius that is too big is tried at 75% and 50% before giving up,
-    /// with a warning either way, so the rest of the model still shows.
+    /// Rounds the chosen edges, up to half the width for a round end. Where OpenCascade can't make roundings meet exactly,
+    /// the radius is a thousandth smaller. One that is too big is tried at 75% and 50% before giving up, with a warning either
+    /// way, so the rest of the model still shows.
+    ///
+    /// ```swift
+    /// Box(20, 40, 10).fillet(10, edges: .vertical)  // two round ends
+    /// ```
     public func fillet(_ radius: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
         Modified(self, { input in
             var r = input
@@ -295,9 +305,10 @@ extension Solid {
                 r.issues.append("Rounding \(radius) mm: no edge matches")
                 return r
             }
-            for scale in [1, 0.75, 0.5] {
-                if let done = shape.filleted(edges: edges, radius: radius * scale), done.isValid {
-                    if scale < 1 { r.issues.append("Rounding \(radius) mm reduced to \(radius * scale) mm") }
+            for scale in [1, nearlyFull, 0.75, 0.5] {
+                if let done = shape.filleted(edges: edges, radius: radius * scale), done.isValid,
+                   scale != nearlyFull || done.solidCount == shape.solidCount {
+                    if scale < nearlyFull { r.issues.append("Rounding \(radius) mm reduced to \(radius * scale) mm") }
                     r.solids = [done]
                     return r
                 }
@@ -354,10 +365,10 @@ extension Solid {
                     if radius > 0.05 { list += mine.map { (edgeIndex: $0.index, radius: radius) } }
                 }
                 guard !list.isEmpty else { return r }
-                for scale in last ? [1, 0.75, 0.5] : [1] {
+                for scale in last ? [1, nearlyFull, 0.75, 0.5] : [1, nearlyFull] {
                     guard let done = shape.blendedEdges(list.map { (edgeIndex: $0.edgeIndex, radius: $0.radius * scale) }),
                           done.isValid, done.solidCount == shape.solidCount else { continue }
-                    if scale < 1 { r.issues.append("\(name(roundings)) reduced to \(Int(scale * 100))%") }
+                    if scale < nearlyFull { r.issues.append("\(name(roundings)) reduced to \(Int(scale * 100))%") }
                     r.solids = [done]
                     return r
                 }

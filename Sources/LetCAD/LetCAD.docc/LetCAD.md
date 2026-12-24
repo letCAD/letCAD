@@ -83,6 +83,7 @@ letCAD itself needs only Swift: see <doc:CheckingAModel> to build and test a mod
 - ``Rectangle``
 - ``Circle``
 - ``Slot``
+- ``Arch``
 - ``Text``
 - ``Outline``
 

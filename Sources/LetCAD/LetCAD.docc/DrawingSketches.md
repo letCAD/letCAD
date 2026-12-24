@@ -4,7 +4,7 @@ Draw a flat shape, then make it a solid.
 
 ## Overview
 
-``Rectangle``, ``Circle``, ``Slot`` and ``Text`` are flat shapes. `extruded(h:)` gives one a height:
+``Rectangle``, ``Circle``, ``Slot``, ``Arch`` and ``Text`` are flat shapes. `extruded(h:)` gives one a height:
 
 ```swift
 Rectangle(60, 40)
@@ -20,6 +20,17 @@ Rectangle(60, 40)
 
 Sketches take the same words as solids: `adding`, `subtracting`, `intersecting`, `fillet` and
 `chamfer`. `offset(by: -2)` moves every side 2 mm in, and `offset(by: 2)` moves it out.
+
+### Round on top
+
+``Arch`` stands on its base: straight sides `h` high, with a half circle on them. `h` is also the
+height of the middle of the round, so an arch around a screw takes the screw's height:
+
+```swift
+Arch(17, h: 10)
+    .subtracting { Circle(d: 5).at(y: 10) }
+    .extruded(h: 20)
+```
 
 ### Twist and taper
 

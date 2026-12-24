@@ -17,7 +17,7 @@ Box(60, 40, 25)
 
 ### Cut through a side
 
-``Solid/cut(on:from:depth:_:)`` draws on a side as you look at it, x to the right and y up:
+``Solid/cut(on:from:start:depth:_:)`` draws on a side as you look at it, x to the right and y up:
 
 ```swift
 Box(60, 40, 25)
@@ -35,6 +35,18 @@ cut goes through the wall and stops there. Give a `depth:` to stop sooner, for l
 ```swift
 Box(60, 40, 10)
     .cut(on: .top, depth: 0.6) { Text("letCAD", size: 10) }
+```
+
+### Cut below the surface
+
+`start:` leaves that much of the side whole. The cut begins behind it, and `depth:` is measured from
+there. This makes a pocket for a nut that slides in from below, behind 3 mm of plastic:
+
+```swift
+Box(30, 20, 20)
+    .cut(on: .back, from: .bottom, start: 3, depth: 4) {
+        Rectangle(8, 14).at(y: 7)
+    }
 ```
 
 ### Raise from a side
