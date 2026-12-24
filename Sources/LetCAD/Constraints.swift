@@ -197,8 +197,8 @@ public class Stroke {
     public func tangent(to other: Stroke) -> Constraint {
         let label = "\(title) tangent to \(other.title)"
         guard let drawing, drawing === other.drawing else { return Constraint(rows: [], label: label, problem: "\(label): both must be drawn in the same Outline { }") }
-        if drawing.follows(other, self) { return heading == other.endHeading }
-        if drawing.follows(self, other) { return endHeading == other.heading }
+        if drawing.follows(other, self) { return Constraint(rows: (heading == other.endHeading).rows, label: label) }
+        if drawing.follows(self, other) { return Constraint(rows: (endHeading == other.heading).rows, label: label) }
         return Constraint(rows: [], label: label, problem: "\(label): only a line or an arc that follows the other can be tangent to it")
     }
 
