@@ -80,7 +80,7 @@ SocketHeadScrew(.m3, length: 16).at(Pattern.corners(50, 30)).offset(z: 12 - 3).g
 | Sizes | `Metric` M2 to M12: coarse pitch (ISO 261), tap drill, clearance holes close, normal and loose (ISO 273), `ScrewLength.longest(upTo:)` |
 | Screws | `SocketHeadScrew` (ISO 4762), `ButtonHeadScrew` (ISO 7380-1), `CountersunkScrew` (ISO 10642), plain or with a real thread (`threaded: true`) |
 | Nuts and washers | `HexNut` (ISO 4032, or thin ISO 4035), `Washer` (ISO 7089), `HeatSetInsert` (common tapered inserts, M2 to M8) |
-| Holes | `Hole.clearance`, `.tap`, `.counterbore`, `.countersink`, `.insert`, `.nutTrap`, `.drilled`, with `tip: 118` for a drill's cone at the bottom, placed with `.at(Pattern.corners / circle / row)`, `row(_:spacing:along: .y)` for a column |
+| Holes | `Hole.clearance`, `.tap`, `.counterbore`, `.countersink`, `.insert`, `.nutTrap`, `.drilled`, with `tip: 118` for a drill's cone at the bottom, placed with `.at(Pattern.corners / circle / row / grid)`, `row(_:spacing:along: .y)` for a column |
 | Bearings | `Bearing` (MR63 to 6202, with `seat(fit:through:)`), `LinearBearing` (LM6UU to LM12UU) |
 | Extrusion | `Extrusion(.p2020 / .p2040 / .p2060 / .p2080, length:)`, slot 6, M5 bore |
 | Connectors | `USBC.cutout()`, `.plugCutout()`, `.receptacle()`; `JST(.ph / .xh, pins:)` with `cutout()` and `header` |

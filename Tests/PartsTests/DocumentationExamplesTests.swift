@@ -369,5 +369,6 @@ private enum Examples {
 @Test func documentedHolesReachTheirPattern() throws {
     #expect(Hole.tap(.m4, depth: 8).at(Pattern.circle(6, d: 40)).volume != nil)
     #expect(Hole.insert(.m3).at(Pattern.row(3, spacing: 15)).volume != nil)
+    #expect(Cylinder(d: 5, h: 2).at(Pattern.grid(4, 2, spacing: 8)).volume != nil)
     #expect(!ButtonHeadScrew(.m2, length: 6).build().issues.isEmpty)
 }

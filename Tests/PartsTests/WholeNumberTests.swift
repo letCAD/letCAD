@@ -57,6 +57,7 @@ private struct Block: Solid {
         let count = 4
         #expect(near(Box(4, 2, 3).offset(x: 6).repeated(count).volume, 96))
         #expect(Pattern.circle(count, d: 20) == Pattern.circle(4, d: 20) && Pattern.row(count, spacing: 5).count == 4)
+        #expect(Pattern.grid(count - 1, count, spacing: 8) == Pattern.grid(3, 4, spacing: 8))
         #expect(near(JST(.xh, pins: count).width, 12.4))
         #expect(near(Outline.regular(count, acrossFlats: 10).extruded(h: 3).volume, 300))
     }

@@ -50,6 +50,7 @@ Box(20, 20, 20)
 ```swift
 Hole.tap(.m4, depth: 8).at(Pattern.circle(6, d: 40))
 Hole.insert(.m3).at(Pattern.row(3, spacing: 15))
+Cylinder(d: 5, h: 2).at(Pattern.grid(4, 2, spacing: 8))  // 4 across, 2 deep
 ```
 
 ### A size to choose
