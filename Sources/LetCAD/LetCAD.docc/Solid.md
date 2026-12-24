@@ -42,7 +42,7 @@
 
 - ``hollow(wall:open:)-(_,Side)``
 - ``hollow(wall:open:)-(_,[Side])``
-- ``cut(on:from:depth:_:)``
+- ``cut(on:from:start:depth:_:)``
 - ``extrude(on:from:h:twist:scale:_:)``
 - ``drafted(_:from:)``
 

@@ -34,6 +34,15 @@ struct Plate: Assembly {
 Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
 with `.offset(z:)`. Nuts, washers and bearings stand on z = 0.
 
+### The tip of a drill
+
+A drill leaves a cone at the bottom. Give `tip:` its angle, and it is cut below the depth:
+
+```swift
+Box(20, 20, 20)
+    .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }
+```
+
 ### Several at once
 
 ``Pattern`` gives the points and `at(_:)` puts a copy at each:

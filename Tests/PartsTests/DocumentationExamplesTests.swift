@@ -234,6 +234,10 @@ private enum Examples {
         ("edges-new", Box(40, 40, 10)
             .subtracting { Cylinder(d: 16, h: 10) }
             .chamfer(1, edges: .new)),
+        ("edges-round-ends", Box(20, 40, 10).fillet(10, edges: .vertical)),
+        ("edges-round-arch", Arch(17, h: 10)
+            .extruded(h: 20)
+            .fillet(8.5, edges: .top.excluding(.front))),
         ("edges-hole", Box(40, 40, 10)
             .subtracting { Cylinder(d: 16, h: 10).tagged("hole") }
             .fillet(3, edges: .vertical)
@@ -249,6 +253,10 @@ private enum Examples {
             .cut(on: .front, from: .bottom) {
                 Slot(9, 3.5).at(y: 8)
             }),
+        ("sides-pocket", Box(30, 20, 20)
+            .cut(on: .back, from: .bottom, start: 3, depth: 4) {
+                Rectangle(8, 14).at(y: 7)
+            }),
         ("sides-engraved", Box(60, 40, 10)
             .cut(on: .top, depth: 0.6) { Text("letCAD", size: 10) }),
         ("sides-text", Box(60, 40, 10)
@@ -261,6 +269,9 @@ private enum Examples {
     ] }
 
     static var sketches: [(String, any Solid)] { [
+        ("sketch-arch", Arch(17, h: 10)
+            .subtracting { Circle(d: 5).at(y: 10) }
+            .extruded(h: 20)),
         ("sketch-plate", Rectangle(60, 40)
             .fillet(6)
             .subtracting {
@@ -314,6 +325,8 @@ private enum Examples {
         ("sphere-in-box", SphereInBox()),
         ("cap", Cylinder(d: 30, h: 5).color("#e8994a").part("cap")),
         ("parts-plate", Plate()),
+        ("parts-drilled", Box(20, 20, 20)
+            .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }),
         ("bracket", Bracket()),
         ("raw-shape", Box(20).subtracting {
             Shape.cylinder(radius: 3, height: 20)

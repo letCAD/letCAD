@@ -111,6 +111,12 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         let bore = Double.pi / 4 * (6.5 * 6.5 * 3 + 3.4 * 3.4 * 3)
         #expect(near(removed(.counterbore(.m3, depth: 6)), bore, 0.1))
         #expect(near(removed(.insert(.m3)), Double.pi / 4 * 4 * 4 * 6, 0.1))  // 5.7 long, 1 mm deeper, through 6
+        // a drill's cone goes below the depth: 5 / 2 / tan(59°) = 1.502 mm. Without a tip, or with one that is no cone, it is flat
+        let straight = Double.pi / 4 * 25 * 3, cone = Double.pi * 6.25 * 1.5021 / 3
+        #expect(near(removed(.drilled(d: 5, depth: 3)), straight, 0.01))
+        #expect(near(removed(.drilled(d: 5, depth: 3, tip: 118)), straight + cone, 0.01))
+        #expect(near(removed(.drilled(d: 5, depth: 3, tip: 180)), straight, 0.01) && near(removed(.drilled(d: 5, depth: 3, tip: 0)), straight, 0.01))
+        #expect(near(Hole.drilled(d: 5, depth: 3, tip: 118).size?.z ?? 0, 1 + 3 + 1.5021, 0.001) && Hole.drilled(d: 5, depth: 3, tip: 118).diameter == 5)
         // a countersunk screw ends flush in its countersink, with the gap around it
         let sink = Hole.countersink(.m4, depth: 6, gap: 0)
         let screw = CountersunkScrew(.m4, length: 10)

@@ -67,6 +67,20 @@ Round them in one step when they need different radii. Each edge takes the first
 Box(60, 40, 20).fillet([(6, .vertical), (2, .top)])
 ```
 
+### Round ends
+
+A radius can be half the width, so the two sides meet in one round end:
+
+```swift
+Box(20, 40, 10).fillet(10, edges: .vertical)
+Arch(17, h: 10)
+    .extruded(h: 20)
+    .fillet(8.5, edges: .top.excluding(.front))
+```
+
+OpenCascade can't always make them meet exactly. The radius is then a thousandth smaller, 0.01 mm for
+one of 10 mm.
+
 ### When a radius is too big
 
 letCAD tries 75% and then 50% of it, and says so in the build's `issues`. The rest of the model is

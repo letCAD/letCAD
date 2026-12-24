@@ -273,6 +273,25 @@ extension LetCADTests {
         }
         #endif
 
+        // MARK: - Arch
+
+        @Test func anArchStandsOnItsBase() throws {
+            for (w, h) in [(17.0, 8.5), (10, 30), (20, 2), (8, 0)] {
+                let solid = Arch(w, h: h).extruded(h: 3), r = render(solid), b = try #require(r.bounds)
+                #expect(r.issues.isEmpty && near(volume(solid), (w * h + .pi * w * w / 8) * 3, 0.01))
+                #expect(near(b.min.x, -w / 2) && near(b.max.x, w / 2) && near(b.min.y, 0) && near(b.max.y, h + w / 2))
+            }
+            #expect(render(Arch(0, h: 4).extruded(h: 3)).issues.count == 1)
+            #expect(render(Arch(5, h: -1).extruded(h: 3)).issues.count == 1)
+        }
+
+        @Test func anArchIsCutAndChangedLikeTheOthers() {
+            let cut = Box(30, 10, 20).cut(on: .front, from: .bottom) { Arch(10, h: 8) }
+            #expect(render(cut).issues.isEmpty && near(volume(cut), 6000 - (80 + .pi * 12.5) * 10, 0.01))
+            #expect(near(Arch(10, h: 8).offset(by: 1).flat.area, 80 + .pi * 12.5 + 26 + 5 * .pi + .pi, 0.05))
+            #expect(near(Arch(10, h: 8).subtracting { Circle(d: 4).at(y: 8) }.flat.area, 80 + .pi * 12.5 - .pi * 4, 0.01))
+        }
+
         // MARK: - Preview
 
         @Test func theSketchsPreviewIsTheSameSize() throws {
@@ -280,6 +299,7 @@ extension LetCADTests {
                 Extruded(.regular(6, acrossFlats: 20), h: 40, twist: 90), Extruded(Slot(20, 6).at(x: 5), h: 10, twist: -200, scale: 0.5),
                 Rectangle(20, 10).fillet(2).extruded(h: 4), Rectangle(20, 10).offset(by: 2).extruded(h: 4, both: true),
                 Rectangle(20, 10).subtracting { Circle(d: 4) }.extruded(h: 4, scale: 1.5),
+                Arch(17, h: 8.5).extruded(h: 20), Arch(8, h: 0).extruded(h: 2), Arch(10, h: 5).extruded(h: 9, twist: 40),
             ]
             for solid in solids {
                 let exact = try #require(render(solid).bounds), preview = try #require(sketched(solid).bounds)
