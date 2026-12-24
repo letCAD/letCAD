@@ -1,0 +1,105 @@
+# ``Parts``
+
+Screws, nuts, bearings and connectors in their standard sizes, with holes that fit them.
+
+## Overview
+
+Each part takes its sizes from the standard's tables, and so does the hole for it. A screw, its hole
+and its nut always agree:
+
+```swift
+import Parts
+
+struct Plate: Assembly {
+    let corners = Pattern.corners(50, 30)
+
+    var body: some Assembly {
+        Box(60, 40, 12)
+            .subtracting {
+                Hole.counterbore(.m3, depth: 12).at(corners).offset(z: 12)
+                Bearing(.b608).seat(through: 5).offset(z: 12)
+            }
+            .part("plate")
+        SocketHeadScrew(.m3, length: 16).at(corners).offset(z: 9).ghost("screws")
+    }
+}
+```
+
+![A plate with four screws and a seat for a bearing.](parts-plate)
+
+`import Parts` brings LetCAD with it.
+
+### Where they stand
+
+Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
+with `.offset(z:)`. Nuts, washers and bearings stand on z = 0.
+
+### Several at once
+
+``Pattern`` gives the points and `at(_:)` puts a copy at each:
+
+```swift
+Hole.tap(.m4, depth: 8).at(Pattern.circle(6, d: 40))
+Hole.insert(.m3).at(Pattern.row(3, spacing: 15))
+```
+
+### A size to choose
+
+``Metric`` takes a number too, so a slider can choose the screw:
+
+```swift
+struct Bracket: Solid {
+    var screw = 3  // 3, 4, 5
+
+    var body: some Solid {
+        Box(30, 30, 5)
+            .subtracting { Hole.clearance(Metric(screw), depth: 5).offset(z: 5) }
+    }
+}
+```
+
+A size a standard doesn't have, such as an M2 button head, builds nothing and is named in the
+build's `issues`.
+
+## Topics
+
+### Sizes
+
+- ``Metric``
+- ``ScrewLength``
+
+### Screws
+
+- ``SocketHeadScrew``
+- ``ButtonHeadScrew``
+- ``CountersunkScrew``
+
+### Nuts, Washers and Inserts
+
+- ``HexNut``
+- ``Washer``
+- ``HeatSetInsert``
+
+### Holes
+
+- ``Hole``
+- ``Pattern``
+
+### Bearings and Extrusion
+
+- ``Bearing``
+- ``LinearBearing``
+- ``Extrusion``
+
+### Connectors
+
+- ``USBC``
+- ``JST``
+
+### By Standard
+
+- ``ISO4762``
+- ``ISO7380``
+- ``ISO10642``
+- ``ISO4032``
+- ``ISO7089``

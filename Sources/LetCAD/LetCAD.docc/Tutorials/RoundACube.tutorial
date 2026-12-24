@@ -1,0 +1,127 @@
+@Tutorial(time: 5) {
+    @Intro(title: "Round a Cube") {
+        Write your first part: a cube with round edges, and a slider for how round.
+    }
+
+    @Section(title: "Make a cube") {
+        @ContentAndMedia {
+            A model is a Swift package, and a part is a struct in it.
+        }
+
+        @Steps {
+            @Step {
+                Make a folder named `cube` with this `Package.swift`.
+
+                @Code(name: "Package.swift", file: cube-package-01.swift)
+            }
+
+            @Step {
+                Add `Sources/cube/Cube.swift`. The struct conforms to `Solid`, and its `body` says
+                what it is made of: a box of 60 mm.
+
+                Open the folder in letCAD Studio to see it.
+
+                @Code(name: "Cube.swift", file: cube-01.swift) {
+                    @Image(source: cube-plain.png, alt: "A plain cube.")
+                }
+            }
+
+            @Step {
+                Round it. Without anything else, `fillet` takes every edge.
+
+                @Code(name: "Cube.swift", file: cube-02.swift) {
+                    @Image(source: cube-round.png, alt: "A cube with every edge round.")
+                }
+            }
+        }
+    }
+
+    @Section(title: "Choose the edges") {
+        @ContentAndMedia {
+            You pick edges by what they are, not by a number. The rule still holds when the size
+            changes.
+        }
+
+        @Steps {
+            @Step {
+                Round only the upright edges.
+
+                @Code(name: "Cube.swift", file: cube-03.swift) {
+                    @Image(source: cube-vertical.png, alt: "A cube with only its upright edges round.")
+                }
+            }
+
+            @Step {
+                Give a list to take both kinds: the upright edges and those on top. The bottom stays
+                flat to its rim, which is good for printing.
+
+                @Code(name: "Cube.swift", file: cube-04.swift) {
+                    @Image(source: cube-top.png, alt: "A cube round everywhere but at the bottom.")
+                }
+            }
+        }
+    }
+
+    @Section(title: "Name the sizes") {
+        @ContentAndMedia {
+            Named sizes say what the numbers are for, and can have a slider.
+        }
+
+        @Steps {
+            @Step {
+                Go back to rounding every edge, and give both numbers a name.
+
+                @Code(name: "Cube.swift", file: cube-05.swift) {
+                    @Image(source: cube-round.png, alt: "A cube with every edge round.")
+                }
+            }
+
+            @Step {
+                Make the rounding a `var`, with its range in a comment. letCAD Studio shows a slider
+                from 2 to 20, and writes the number back here when you let go.
+
+                @Code(name: "Cube.swift", file: cube-06.swift) {
+                    @Image(source: cube-round.png, alt: "A cube with every edge round.")
+                }
+            }
+
+            @Step {
+                Give it a colour.
+
+                @Code(name: "Cube.swift", file: cube-07.swift) {
+                    @Image(source: cube-color.png, alt: "A yellow cube with round edges.")
+                }
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            Which rule rounds the four upright edges of a box, whatever its size?
+
+            @Choice(isCorrect: false) {
+                `.fillet(8)`
+
+                @Justification(reaction: "Not quite.") {
+                    Without a rule, every edge is rounded.
+                }
+            }
+
+            @Choice(isCorrect: true) {
+                `.fillet(8, edges: .vertical)`
+
+                @Justification(reaction: "That's right!") {
+                    `.vertical` takes the edges that run straight up, wherever they are.
+                }
+            }
+
+            @Choice(isCorrect: false) {
+                `.fillet(8, edges: .top)`
+
+                @Justification(reaction: "Try again.") {
+                    `.top` takes the four edges around the top.
+                }
+            }
+        }
+    }
+}

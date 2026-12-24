@@ -1,0 +1,69 @@
+# Working on a Side
+
+Hollow a solid, and cut or raise shapes on its sides.
+
+## Overview
+
+### Hollow it
+
+```swift
+Box(60, 40, 25)
+    .hollow(wall: 2, open: .top)
+```
+
+![An open box with thin walls.](sides-hollow)
+
+`open: [.top, .front]` opens two sides. Without `open:`, the room inside is closed.
+
+### Cut through a side
+
+``Solid/cut(on:from:depth:_:)`` draws on a side as you look at it, x to the right and y up:
+
+```swift
+Box(60, 40, 25)
+    .hollow(wall: 2, open: .top)
+    .cut(on: .front, from: .bottom) {
+        Slot(9, 3.5).at(y: 8)
+    }
+```
+
+![The box with a slot in its front.](sides-cut)
+
+`from: .bottom` measures from the bottom of the side instead of its middle. After a `hollow`, the
+cut goes through the wall and stops there. Give a `depth:` to stop sooner, for lettering:
+
+```swift
+Box(60, 40, 10)
+    .cut(on: .top, depth: 0.6) { Text("letCAD", size: 10) }
+```
+
+### Raise from a side
+
+```swift
+Box(60, 40, 10)
+    .extrude(on: .top, h: 1) { Text("letCAD", size: 10) }
+```
+
+![A plate with raised lettering.](sides-text)
+
+### Draw on a sloped face
+
+`cut(onFace:)` and `extrude(onFace:)` draw from the middle of one flat face, picked by a rule from
+``Faces``:
+
+```swift
+Box(40, 40, 20)
+    .chamfer(12, edges: .top.and(.front))
+    .extrude(onFace: .sloped, h: 6) { Circle(d: 8) }
+```
+
+![A block with a sloped front, and a round peg on the slope.](sides-sloped)
+
+### Place on a plane
+
+``Plane`` is a place to stand something. What stood on z = 0 stands on the plane:
+
+```swift
+Cylinder(d: 10, h: 20)
+    .placed(on: Plane(at: [0, 0, 20], facing: [1, 0, 1]))
+```

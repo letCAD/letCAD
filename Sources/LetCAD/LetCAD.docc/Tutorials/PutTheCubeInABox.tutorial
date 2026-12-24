@@ -1,0 +1,126 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Put the Cube in a Box") {
+        Make a box that fits what is in it, add a lid, and test that nothing collides.
+    }
+
+    @Section(title: "Make the box") {
+        @ContentAndMedia {
+            Each part has its own file and describes only itself.
+        }
+
+        @Steps {
+            @Step {
+                Start from a plain cube in `Cube.swift`, with a slider for its size.
+
+                @Code(name: "Cube.swift", file: box-cube-01.swift) {
+                    @Image(source: box-cube.png, alt: "A red cube.")
+                }
+            }
+
+            @Step {
+                Add `Container.swift`. `hollow` takes the inside out and leaves the walls.
+
+                @Code(name: "Container.swift", file: box-container-01.swift, reset: true) {
+                    @Image(source: box-empty.png, alt: "An empty blue box, open at the top.")
+                }
+            }
+
+            @Step {
+                Let the box measure what goes in it, instead of writing 98. `content` works as it does
+                in a SwiftUI view, and `content.size` is the box around it.
+
+                @Code(name: "Container.swift", file: box-container-02.swift)
+            }
+        }
+    }
+
+    @Section(title: "Put them together") {
+        @ContentAndMedia {
+            An assembly is written like a part, but what is in it stays apart: each has its own
+            name, colour and file.
+        }
+
+        @Steps {
+            @Step {
+                Add `Assembly.swift`. The wall is a size of the assembly, which passes it on.
+
+                Change the cube's size and the box follows.
+
+                @Code(name: "Assembly.swift", file: box-assembly-01.swift, reset: true) {
+                    @Image(source: box-open.png, alt: "A red cube in an open blue box.")
+                }
+            }
+
+            @Step {
+                Add a lid in `Lid.swift`: a lip that goes into the box and a plate on top of it.
+                `Stack` puts one on the other. The lip is 0.2 mm smaller on each side, so it slides in.
+
+                @Code(name: "Lid.swift", file: box-lid-01.swift, reset: true) {
+                    @Image(source: box-lid.png, alt: "An orange lid seen from below, with its lip.")
+                }
+            }
+
+            @Step {
+                Place the lid in the assembly. The lid itself stands at 0 and knows nothing about the
+                box. The assembly says how high it goes.
+
+                @Code(name: "Assembly.swift", file: box-assembly-02.swift, previousFile: box-assembly-01.swift) {
+                    @Image(source: box-closed.png, alt: "The blue box, closed by an orange lid.")
+                }
+            }
+        }
+    }
+
+    @Section(title: "Test that it fits") {
+        @ContentAndMedia {
+            You can't see inside a closed box, but a test can.
+        }
+
+        @Steps {
+            @Step {
+                Add a test target to `Package.swift`.
+
+                @Code(name: "Package.swift", file: box-package-01.swift, previousFile: cube-package-01.swift)
+            }
+
+            @Step {
+                Build the model in a test. `issues` is empty when every step worked, and `clashes()`
+                is empty when no two parts overlap.
+
+                Run it with `swift test`.
+
+                @Code(name: "CubeTests.swift", file: box-tests-01.swift, reset: true)
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            Where do you say how high the lid goes?
+
+            @Choice(isCorrect: false) {
+                In `Lid`
+
+                @Justification(reaction: "Not quite.") {
+                    A part describes only itself, so it can be used in another model.
+                }
+            }
+
+            @Choice(isCorrect: true) {
+                In `CubeInBox`, with `.offset(z:)`
+
+                @Justification(reaction: "That's right!") {
+                    The assembly places the parts and holds the sizes they share.
+                }
+            }
+
+            @Choice(isCorrect: false) {
+                In `Container`
+
+                @Justification(reaction: "Try again.") {
+                    The container places its content, and the lid isn't in it.
+                }
+            }
+        }
+    }
+}

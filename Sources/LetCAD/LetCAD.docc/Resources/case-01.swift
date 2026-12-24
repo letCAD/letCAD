@@ -1,0 +1,11 @@
+import Parts
+
+struct Case: Solid {
+    var width = 60   // 50...100
+    var depth = 40   // 40...80
+    var height = 25  // 15...40
+
+    var body: some Solid {
+        Box(width, depth, height)
+    }
+}
