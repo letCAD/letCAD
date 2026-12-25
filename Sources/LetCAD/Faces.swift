@@ -10,10 +10,12 @@ extension Solid {
     /// ```swift
     /// Box(60, 40, 25).fillet(3, edges: .vertical).hollow(wall: 2, open: .top)
     /// ```
-    public func hollow(wall: Double, open side: Side) -> Modified { hollow(wall: wall, open: [side]) }
+    public func hollow(wall: Double, open side: Side, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        hollow(wall: wall, open: [side], file: file, line: line, column: column)
+    }
 
     /// Hollows the solid, leaving walls this thick. Without open sides, the room inside is closed.
-    public func hollow(wall: Double, open sides: [Side] = []) -> Modified {
+    public func hollow(wall: Double, open sides: [Side] = [], file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         Modified(self, { input in
             var r = input
             guard let shape = r.fused(), let b = shape.tightBounds.map(Extent.init) else { return r }
@@ -46,7 +48,7 @@ extension Solid {
             r.solids = [.shell(wall: wall, open: sides, node)]
             r.wall = wall
             return r
-        }, slow: true)
+        }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 }
 
@@ -127,6 +129,7 @@ extension Solid {
     ///
     /// The side is the solid's bounding box side, so it stays right when sizes change.
     public func cut(on side: Side, from origin: Origin = .center, start: Double = 0, depth: Depth = .wall,
+                    file: String = #fileID, line: Int = #line, column: Int = #column,
                     @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let drawn = profiles(), start = max(start, 0), step = "Cutting through the \(side)"
         // how far into the solid it ends: exactly the depth asked for, or a little past the far side so the cut is clean
@@ -164,6 +167,7 @@ extension Solid {
                     continue
                 }
                 tools.solids.append(placed)
+                r.origins += Tracing.origins(of: profile, depth: reach) { frame.place(down > 0 ? $0.translated(by: SIMD3(0, 0, -down)) ?? $0 : $0) }
             }
             r.issues += tools.issues
             tools.issues = []
@@ -182,7 +186,7 @@ extension Solid {
             guard !tools.isEmpty, let base = r.fused() else { return r }
             r.solids = [.subtract(base, Sketched.union(tools)!)]
             return r
-        })
+        }, at: CodeLine(file: file, line: line, column: column))
     }
 }
 
@@ -311,7 +315,9 @@ private func upright(_ node: SketchNode, depth: Double) -> SketchNode { node.pla
 /// Collects the profiles written in a closure.
 @resultBuilder
 public enum ProfileBuilder {
-    public static func buildExpression(_ profile: some Profile) -> [any Profile] { [profile] }
+    public static func buildExpression(_ profile: some Profile, file: String = #fileID, line: Int = #line, column: Int = #column) -> [any Profile] {
+        [Tracing.located(profile, file, line, column)]
+    }
     public static func buildBlock(_ parts: [any Profile]...) -> [any Profile] { parts.flatMap { $0 } }
     public static func buildOptional(_ part: [any Profile]?) -> [any Profile] { part ?? [] }
     public static func buildEither(first: [any Profile]) -> [any Profile] { first }
@@ -482,7 +488,7 @@ extension Solid {
     /// ```swift
     /// Box(40, 30, 20).drafted(2)
     /// ```
-    public func drafted(_ degrees: Double, from neutral: Double? = nil) -> Modified {
+    public func drafted(_ degrees: Double, from neutral: Double? = nil, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         let name = "Draft of \(degrees)°"
         return Modified(self, { input in
             var r = input
@@ -513,6 +519,6 @@ extension Solid {
             r.issues.append("\(name) is shown upright in the instant preview")
             r.unsure = true
             return r
-        }, slow: true)
+        }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 }

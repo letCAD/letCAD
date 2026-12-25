@@ -295,7 +295,7 @@ extension Solid {
     /// ```swift
     /// Box(20, 40, 10).fillet(10, edges: .vertical)  // two round ends
     /// ```
-    public func fillet(_ radius: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
+    public func fillet(_ radius: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         Modified(self, { input in
             var r = input
             if Picking.capture(&r, file, line) { return r }
@@ -325,7 +325,7 @@ extension Solid {
                 r.unsure = true
             }
             return r
-        }, slow: true)
+        }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 }
 
@@ -336,8 +336,8 @@ extension Solid {
     /// ```swift
     /// .fillet([(4, strapEdges), (6, .back), (1.5, .front)])
     /// ```
-    public func fillet(_ roundings: [(radius: Double, edges: Edges)], file: String = #fileID, line: Int = #line) -> Modified {
-        fillet(firstOf: [roundings], file: file, line: line)
+    public func fillet(_ roundings: [(radius: Double, edges: Edges)], file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        fillet(firstOf: [roundings], file: file, line: line, column: column)
     }
 
     /// The same with other choices to fall back on: the first that works at full size is used, and only the last one is
@@ -346,7 +346,7 @@ extension Solid {
     /// ```swift
     /// .fillet(firstOf: [[(3, sides), (2, tips)], [(3, sides), (1.7, tips)]])
     /// ```
-    public func fillet(firstOf choices: [[(radius: Double, edges: Edges)]], file: String = #fileID, line: Int = #line) -> Modified {
+    public func fillet(firstOf choices: [[(radius: Double, edges: Edges)]], file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         func name(_ roundings: [(radius: Double, edges: Edges)]) -> String {
             "Rounding " + roundings.map { "\(($0.radius * 1000).rounded() / 1000)" }.joined(separator: ", ") + " mm"
         }
@@ -382,7 +382,7 @@ extension Solid {
                 r.unsure = true
             }
             return r
-        }, slow: true)
+        }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 }
 
@@ -395,7 +395,7 @@ extension Solid {
     /// ```swift
     /// Box(40, 30, 10).chamfer(1, edges: .top)
     /// ```
-    public func chamfer(_ size: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line) -> Modified {
+    public func chamfer(_ size: Double, edges selector: Edges = .all, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         Modified(self, { input in
             var r = input
             if Picking.capture(&r, file, line) { return r }
@@ -425,7 +425,7 @@ extension Solid {
                 r.unsure = true
             }
             return r
-        }, slow: true)
+        }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 
     /// Rounding that grows or shrinks along each edge, from `start` at one end to `end` at the other.
@@ -433,7 +433,7 @@ extension Solid {
     /// ```swift
     /// .fillet(from: 1, to: 4, edges: .vertical.and(.back))
     /// ```
-    public func fillet(from start: Double, to end: Double, edges selector: Edges, file: String = #fileID, line: Int = #line) -> Modified {
+    public func fillet(from start: Double, to end: Double, edges selector: Edges, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
         let name = "Rounding \(start) to \(end) mm"
         return Modified(self, { input in
             var r = input
@@ -459,6 +459,6 @@ extension Solid {
             r.issues.append("\(name): these edges are shown sharp in the instant preview")
             r.unsure = true
             return r
-        }, slow: true)
+        }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 }

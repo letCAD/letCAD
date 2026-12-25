@@ -161,7 +161,9 @@ public struct Faces: Sendable {
 extension Solid {
     /// Cuts the profiles into one flat face, sloped or not, from its middle and straight into it. Like `cut(on:)`, through the
     /// wall of a hollow by default.
-    public func cut(onFace rule: Faces, depth: Depth = .wall, @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
+    public func cut(onFace rule: Faces, depth: Depth = .wall,
+                    file: String = #fileID, line: Int = #line, column: Int = #column,
+                    @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let drawn = profiles(), step = "Cutting into a face"
         func reach(_ bounds: Extent?, _ wall: Double?) -> Double {
             let through = bounds.map { length($0.size) + SideFrame.margin } ?? 0
@@ -171,10 +173,11 @@ extension Solid {
             case .wall: wall.map { $0 + 1 } ?? through
             }
         }
-        return onFace(rule, step, { r, plane in
+        return onFace(rule, step, CodeLine(file: file, line: line, column: column), { r, plane in
             let deep = reach(r.bounds, r.wall)
             let tool = Rendered.fusing(drawn, step) { $0.solid(depth: deep)?.moved(by: plane.rigid) }
             r.issues += tool.issues
+            for profile in drawn { r.origins += Tracing.origins(of: profile, depth: deep) { $0.moved(by: plane.rigid) } }
             if !tool.solids.isEmpty { r = boolean(r, Group(tool.solids), step, mustShrink: true) { $0 - $1 } }
         }, preview: { r, base, plane in
             var deep = reach(r.bounds, r.wall)
@@ -192,9 +195,10 @@ extension Solid {
 
     /// Raises the profiles from one flat face, sloped or not, from its middle and straight out of it.
     public func extrude(onFace rule: Faces, h height: Double, twist: Double = 0, scale: Double = 1,
+                        file: String = #fileID, line: Int = #line, column: Int = #column,
                         @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let raised = Group(profiles().map { Extruded(any: $0, height, twist, scale, false) }), step = "Raising from a face"
-        return onFace(rule, step, { r, plane in r = raise(r, raised.placed(on: plane), step) }, preview: { r, base, plane in
+        return onFace(rule, step, CodeLine(file: file, line: line, column: column), { r, plane in r = raise(r, raised.placed(on: plane), step) }, preview: { r, base, plane in
             let up = sketched(raised).placed(plane.rigid)
             r.issues += up.issues
             if let up = Sketched.union(up.solids) { r.solids = [.union([base, up])] }
@@ -202,7 +206,7 @@ extension Solid {
     }
 
     // `preview` gets the solid as one node too
-    private func onFace(_ rule: Faces, _ step: String, _ change: @escaping (inout Rendered, Plane) -> Void,
+    private func onFace(_ rule: Faces, _ step: String, _ at: CodeLine, _ change: @escaping (inout Rendered, Plane) -> Void,
                         preview: @escaping (inout Sketched, SketchNode, Plane) -> Void) -> Modified {
         Modified(self, { input in
             var r = input
@@ -224,7 +228,7 @@ extension Solid {
                 r.unsure = true
             }
             return r
-        })
+        }, at: at)
     }
 
     /// Raises the profiles from a side, the opposite of `cut(on:)` and drawn the same way: as you look at that side from outside,
@@ -236,6 +240,7 @@ extension Solid {
     ///
     /// The side is the solid's bounding box side, so on a round one only what touches it holds on: use `adding` there.
     public func extrude(on side: Side, from origin: Origin = .center, h height: Double, twist: Double = 0, scale: Double = 1,
+                        file: String = #fileID, line: Int = #line, column: Int = #column,
                         @ProfileBuilder _ profiles: () -> [any Profile]) -> Modified {
         let raised = Group(profiles().map { Extruded(any: $0, height, twist, scale, false) })
         return Modified(self, { input in
@@ -254,7 +259,7 @@ extension Solid {
             guard let base = r.fused(), let up = Sketched.union(tool.solids) else { return r }
             r.solids = [.union([base, up])]
             return r
-        })
+        }, at: CodeLine(file: file, line: line, column: column))
     }
 }
 

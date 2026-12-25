@@ -805,6 +805,84 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         return try JSONDecoder().decode(Picked.self, from: Data(json.utf8))
     }
 
+    private struct Made: Decodable {
+        let file: String?
+        let line: Int?
+        let edges: [[[Double]]]
+        let error: String?
+    }
+
+    private func made(_ part: String, at p: [Double], _ body: () -> any Solid) throws -> Made {
+        let json = Picking.answer(#"{"part":"\#(part)","points":[[\#(p[0]),\#(p[1]),\#(p[2])]],"reach":0.3,"makes":true}"#, body)
+        return try JSONDecoder().decode(Made.self, from: Data(json.utf8))
+    }
+
+    private struct Tray: Solid {
+        static let first = #line + 2
+        var body: some Solid {
+            Box(40, 30, 10)
+                .fillet(3, edges: .vertical)
+                .hollow(wall: 2, open: .top)
+                .cut(on: .front, from: .bottom) {
+                    Rectangle(6, 3).at(y: 5)
+                    Circle(d: 3).at(x: 12, y: 5)
+                }
+                .offset(x: 5)
+            Cylinder(d: 6, h: 5).offset(x: 5, z: 1)
+        }
+    }
+
+    @Test func aClickOnAFaceFindsTheLineThatMadeIt() throws {
+        let first = Tray.first
+        func line(_ p: [Double]) throws -> Int? {
+            let answer = try made("tray", at: [p[0] + 105, p[1], p[2]]) { Tray().rotated(0).offset(x: 100).part("tray") }
+            #expect(answer.error == nil && answer.file == "LetCADTests.swift" && !answer.edges.isEmpty)
+            return answer.line.map { $0 - first }
+        }
+        #expect(try line([5, 0, 0]) == 0)  // the bottom of the box
+        #expect(try line([19.12, 14.12, 5]) == 1)  // a round corner
+        #expect(try line([8, 5, 2]) == 2)  // the floor inside
+        #expect(try line([0, -14, 6.5]) == 4)  // the ceiling of the square hole
+        #expect(try line([12, -14, 6.5]) == 5)  // the round one
+        #expect(try line([0, 0, 6]) == 8)  // the top of the post
+    }
+
+    @Test func aFaceOfASketchIsMadeByItsSide() throws {
+        var lines: [Int] = []
+        let model = { () -> any Solid in
+            Group {
+                Outline(mirroredAcross: .y) {
+                    let base = Line(), side = Line(); let first = #line
+                    let top = Line(); let _ = lines = [first, #line]
+                    base.start == .origin; base.heading == 0; base.length == 10; side.vertical; side.length == 6
+                    top.horizontal; top.end.x == 0
+                }.extruded(h: 4).part("clip")
+            }
+        }
+        #expect(try made("clip", at: [10, 3, 2], model).line == lines[0])
+        #expect(try made("clip", at: [-10, 3, 2], model).line == lines[0])
+        #expect(try made("clip", at: [3, 6, 2], model).line == lines[1])
+        #expect(try made("clip", at: [50, 6, 2], model).error == "There is no face there")
+        // a sketch cut and rounded: the cut, and the round corner of the step itself
+        let start = #line + 3
+        let plate = { () -> any Solid in
+            Group {
+                Rectangle(40, 30)
+                    .fillet(5)
+                    .subtracting {
+                        Circle(d: 8)
+                    }
+                    .extruded(h: 3).part("plate")
+            }
+        }
+        #expect(try made("plate", at: [18.5355, 13.5355, 1], plate).line == start + 1)
+        #expect(try made("plate", at: [4, 0, 1], plate).line == start + 3)
+        #expect(try made("plate", at: [10, 0, 3], plate).line == start + 5)
+        #expect(try made("plate", at: [20, 0, 1], plate).line == start)
+        // nothing is kept when it isn't asked
+        #expect(render(model()).parts.first?.origins.isEmpty == true)
+    }
+
     @Test func aClickOnAnEdgeBecomesARuleAboutWhatItIs() throws {
         // the chamfer is asked about; the plate is turned and moved after it, as a model places its parts
         let line = #line; let plate = Box(20, 20, 10).subtracting { Cylinder(d: 6, h: 6).offset(z: 5).tagged("hole") }.chamfer(0.5).rotated(90).offset(x: 100).part("plate")

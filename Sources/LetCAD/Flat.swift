@@ -170,9 +170,11 @@ extension Profile {
 public struct ModifiedProfile: Profile, ProfilePrimitive {
     public let description: String
     private let made: Lazy<Flat>
+    let from: [any Profile]  // what it is made of, and the call where it is known, see Tracing
+    let at: CodeLine?
 
-    init(_ description: String, _ make: @escaping () -> Flat) {
-        self.description = description
+    init(_ description: String, from: [any Profile] = [], at: CodeLine? = nil, _ make: @escaping () -> Flat) {
+        (self.description, self.from, self.at) = (description, from, at)
         made = Lazy(make)
     }
 
@@ -213,7 +215,7 @@ extension Profile {
     }
 
     private func combined(_ step: String, _ others: [any Profile], mustShrink: Bool = false, _ operation: @escaping (Shape, Shape) -> Shape?) -> ModifiedProfile {
-        ModifiedProfile(description) {
+        ModifiedProfile(description, from: [self] + others) {
             let base = self.flat, tools = others.map(\.flat)
             let what = "\(step) \(self)"
             var issues = base.issues + tools.flatMap(\.issues)
@@ -237,21 +239,21 @@ extension Profile {
 extension Profile {
     /// Rounds every corner of the sketch, its holes' too. A radius that is too big is tried at 75% and 50%, like `fillet` on
     /// a solid. Round a sketch before twisting it: the edges of a twisted solid are spirals, not upright edges.
-    public func fillet(_ radius: Double) -> ModifiedProfile {
-        cornered(radius, "Rounding", "radius") { face, corners, r in
+    public func fillet(_ radius: Double, file: String = #fileID, line: Int = #line, column: Int = #column) -> ModifiedProfile {
+        cornered(radius, "Rounding", "radius", CodeLine(file: file, line: line, column: column)) { face, corners, r in
             face.fillet2D(vertexIndices: corners.map(\.vertex), radii: corners.map { _ in r })
         }
     }
 
     /// Cuts every corner of the sketch off, `size` from it along both sides.
-    public func chamfer(_ size: Double) -> ModifiedProfile {
-        cornered(size, "Chamfering", "size") { face, corners, d in
+    public func chamfer(_ size: Double, file: String = #fileID, line: Int = #line, column: Int = #column) -> ModifiedProfile {
+        cornered(size, "Chamfering", "size", CodeLine(file: file, line: line, column: column)) { face, corners, d in
             face.chamfer2D(edgePairs: corners.map(\.edges), distances: corners.map { _ in d })
         }
     }
 
-    private func cornered(_ size: Double, _ step: String, _ kind: String, _ change: @escaping (Shape, [Corner], Double) -> Shape?) -> ModifiedProfile {
-        ModifiedProfile(description) {
+    private func cornered(_ size: Double, _ step: String, _ kind: String, _ at: CodeLine, _ change: @escaping (Shape, [Corner], Double) -> Shape?) -> ModifiedProfile {
+        ModifiedProfile(description, from: [self], at: at) {
             var out = self.flat
             guard size > 0 else { return out }
             out.faces = out.faces.map { face in
@@ -275,8 +277,8 @@ extension Profile {
     /// ```swift
     /// outline.offset(by: -2)  // 2 mm inside, for a lip
     /// ```
-    public func offset(by distance: Double, sharp: Bool = false) -> ModifiedProfile {
-        ModifiedProfile(description) {
+    public func offset(by distance: Double, sharp: Bool = false, file: String = #fileID, line: Int = #line, column: Int = #column) -> ModifiedProfile {
+        ModifiedProfile(description, from: [self], at: CodeLine(file: file, line: line, column: column)) {
             let base = self.flat
             guard abs(distance) > 1e-9 else { return base }
             var out = Flat(issues: base.issues), grown: [Shape] = []

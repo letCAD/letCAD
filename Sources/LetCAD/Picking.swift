@@ -19,6 +19,7 @@ public enum Picking {
         let part: String
         let points: [[Double]]  // on the part, in its own coordinates: the click, and any added to it
         let reach: Double  // how far from an edge a click still means that edge, in mm
+        let makes: Bool?  // which line made the face clicked, instead of an edge rule, see Tracing
     }
 
     // the solid an armed edge step was given
@@ -51,7 +52,7 @@ public enum Picking {
 
     // a part being named: what is in it so far is in that part, and its shape is what a click without a call site means
     static func capture(_ r: inout Rendered, part: String, _ shape: Shape) {
-        guard let state else { return }
+        guard let state, state.request.makes != true else { return }
         if state.request.file == nil, state.request.part == part { keep(&r, shape, off: 0) }
         for i in r.probes.indices where r.probes[i].part == nil { r.probes[i].part = part }
     }
@@ -80,6 +81,7 @@ public enum Picking {
             let request = try JSONDecoder().decode(Request.self, from: Data(json.utf8))
             let armed = State(request)
             state = armed
+            if request.makes == true { return Tracing.answer(request, body) }
             let made = render(body())
             out = solve(request, armed.captures, made.probes)
         } catch {

@@ -10,14 +10,16 @@ public struct Modified: Solid, Primitive {
     // rounding, hollowing and the like, which never move the solid's sides: while the viewer asks about a click, left
     // out after the step it asks about, as they can't change where that step's solid ends up
     let slow: Bool
+    let at: CodeLine?  // the call, where it is known, see Tracing
 
-    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered, preview: @escaping (Sketched) -> Sketched, slow: Bool = false) {
-        (self.content, self.change, self.preview, self.slow) = (content, change, preview, slow)
+    init(_ content: any Solid, _ change: @escaping (Rendered) -> Rendered, preview: @escaping (Sketched) -> Sketched, slow: Bool = false, at: CodeLine? = nil) {
+        (self.content, self.change, self.preview, self.slow, self.at) = (content, change, preview, slow, at)
     }
 
     func render() -> Rendered {
         let input = LetCAD.render(content)
-        return slow && Picking.isActive && !input.probes.isEmpty ? input : change(input)
+        if slow && Picking.isActive && !input.probes.isEmpty { return input }
+        return Tracing.traced(change(input), from: input, at)
     }
     func sketch() -> Sketched { preview(sketched(content)) }
 }
@@ -116,7 +118,7 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
     var other = render(tool)
     result.issues += other.issues
     other.issues = []
-    let (tags, probes) = (other.tags, other.probes)  // a tagged tool stays known by its name, see Edges.of
+    let (tags, probes, origins) = (other.tags, other.probes, other.origins)  // a tagged tool stays known by its name, see Edges.of
     guard let other = other.fused() else { return result }  // nothing to do it with
     guard let shape = result.fused() else {
         result.issues.append("\(step): there is nothing to do it to")
@@ -134,6 +136,7 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
     result.before = shape
     result.tags += tags
     result.probes += probes
+    result.origins += origins
     return result
 }
 
@@ -238,7 +241,8 @@ func named(_ input: Rendered, _ name: String, ghost: Bool, color: Int?) -> Rende
     }
     r.solids = []
     r.parts.insert(Part(name: name, shape: shape, ghost: ghost, color: color ?? r.paint?.rgb, owner: r.owner), at: 0)
-    (r.paint, r.owner) = (nil, nil)  // they're the part's now
+    r.parts[0].origins = r.origins
+    (r.paint, r.owner, r.origins) = (nil, nil, [])  // they're the part's now
     Picking.capture(&r, part: name, shape)
     return r
 }

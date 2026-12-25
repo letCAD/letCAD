@@ -67,7 +67,9 @@ func typeName(of solid: any Solid) -> String {
 /// `if`, `if let`, `switch` and `for` work as in SwiftUI.
 @resultBuilder
 public enum SolidBuilder {
-    public static func buildExpression(_ solid: some Solid) -> [any Solid] { [solid] }
+    public static func buildExpression(_ solid: some Solid, file: String = #fileID, line: Int = #line, column: Int = #column) -> [any Solid] {
+        [Tracing.located(solid, file, line, column)]
+    }
     public static func buildBlock(_ parts: [any Solid]...) -> [any Solid] { parts.flatMap { $0 } }
     public static func buildOptional(_ part: [any Solid]?) -> [any Solid] { part ?? [] }
     public static func buildEither(first: [any Solid]) -> [any Solid] { first }
@@ -162,6 +164,7 @@ public struct Part {
     public var owner: String?
     var isNamedByType = false  // not by `.part`, see Parts
     var isApart = false  // in `Parts`, so what holds it doesn't paint it
+    var origins: [Trace] = []  // see Tracing
 
     public init(name: String, shape: Shape, ghost: Bool = false, color: Int? = nil, owner: String? = nil) {
         (self.name, self.shape, self.ghost, self.color, self.owner) = (name, shape, ghost, color, owner)
@@ -196,6 +199,7 @@ struct Rendered {
     var paint: Paint? = nil  // the colour of the solids, for the part they become; nil while there are none
     var owner: String? = nil  // the struct the solids are made by, which names the part they become
     var probes: [Probe] = []  // where the solid a click in the viewer asked about went, see Picking
+    var origins: [Trace] = []  // which line made what, only while the viewer asks, see Tracing
 
     var isEmpty: Bool { solids.isEmpty && parts.isEmpty }
 
@@ -210,6 +214,7 @@ struct Rendered {
         owner = owner ?? other.owner
         tags += other.tags
         probes += other.probes
+        origins += other.origins
     }
 
     // the solids joined into one, for an operation that needs a single shape
@@ -232,11 +237,13 @@ struct Rendered {
         out.parts = parts.map { part in
             var p = part
             if let moved = change(part.shape) { p.shape = moved } else { failed = true }
+            p.origins = part.origins.map { $0.moved(change) }
             return p
         }
         out.before = before.flatMap(change)
         out.tags = tags.map { Tag(name: $0.name, shape: change($0.shape) ?? $0.shape) }
         out.probes = probes.map { $0.moved(change) }
+        out.origins = origins.map { $0.moved(change) }
         if failed { out.issues.append("\(step) failed, a shape was left where it was") }
         return out
     }
