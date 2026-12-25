@@ -126,7 +126,9 @@ public struct Parts: Solid, Primitive {
 /// Collects what is written in a container's closure or an assembly's body, keeping each solid apart.
 @resultBuilder
 public enum PartsBuilder {
-    public static func buildExpression(_ solid: some Solid) -> [any Solid] { [solid] }
+    public static func buildExpression(_ solid: some Solid, file: String = #fileID, line: Int = #line, column: Int = #column) -> [any Solid] {
+        [Tracing.located(solid, file, line, column)]
+    }
     public static func buildBlock(_ parts: [any Solid]...) -> [any Solid] { parts.flatMap { $0 } }
     public static func buildOptional(_ part: [any Solid]?) -> [any Solid] { part ?? [] }
     public static func buildEither(first: [any Solid]) -> [any Solid] { first }

@@ -68,10 +68,12 @@ struct Paint: Equatable {
 public struct CodeLine: Sendable, Hashable {
     public let file: String
     public let line, column: Int
+    let module: String
 
     // file: as `#fileID` has it, "module/File.swift"
     init(file: String, line: Int, column: Int) {
         (self.file, self.line, self.column) = (file.split(separator: "/").last.map(String.init) ?? file, line, column)
+        module = file.split(separator: "/").first.map(String.init) ?? ""
     }
 }
 

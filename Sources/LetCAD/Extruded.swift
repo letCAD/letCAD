@@ -21,6 +21,7 @@ public struct Extruded: Solid, Primitive {
     let height: Double
     let twist, scale: Double
     let both: Bool
+    var at: CodeLine? = nil  // the call of `.extruded`, see Tracing
 
     /// A sketch made `h` thick, standing on z = 0.
     public init(_ profile: some Profile, h height: Double, twist: Double = 0, scale: Double = 1, both: Bool = false) {
@@ -49,6 +50,7 @@ public struct Extruded: Solid, Primitive {
         let shape = isStraight ? profile.solid(depth: depth)?.translated(by: SIMD3(0, 0, depth)) : turned()
         var r = made(what, both ? shape?.translated(by: SIMD3(0, 0, bottom)) : shape)
         r.issues = profile.notes + r.issues
+        if isStraight { r.origins = Tracing.origins(of: profile, depth: depth) { $0.translated(by: SIMD3(0, 0, depth + bottom)) } + Tracing.ends(of: profile, at, [bottom, bottom + height]) }
         return r
     }
 
@@ -179,8 +181,11 @@ public struct ExtrudedUpTo: Solid, Primitive {
 
 extension Profile {
     /// The same as `Extruded(self, h: …)`, for the end of a chain: `Rectangle(30, 20).fillet(3).extruded(h: 4)`.
-    public func extruded(h height: Double, twist: Double = 0, scale: Double = 1, both: Bool = false) -> Extruded {
-        Extruded(any: self, height, twist, scale, both)
+    public func extruded(h height: Double, twist: Double = 0, scale: Double = 1, both: Bool = false,
+                         file: String = #fileID, line: Int = #line, column: Int = #column) -> Extruded {
+        var made = Extruded(any: self, height, twist, scale, both)
+        made.at = CodeLine(file: file, line: line, column: column)
+        return made
     }
 
     /// From z = 0 until it meets a solid above it, whatever that solid's shape there. The solid must cover the whole sketch, and
