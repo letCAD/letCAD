@@ -372,3 +372,165 @@ private enum Examples {
     #expect(Cylinder(d: 5, h: 2).at(Pattern.grid(4, 2, spacing: 8)).volume != nil)
     #expect(!ButtonHeadScrew(.m2, length: 6).build().issues.isEmpty)
 }
+
+// MARK: - Planning a Part: each "before" has the fault the page describes, and each "after" doesn't
+
+private struct PlannedCup: Solid {
+    let radius, wall: Double
+    var body: some Solid { Cylinder(r: radius, h: 40).hollow(wall: wall, open: .top) }
+}
+
+private struct PlannedLid: Solid {
+    let radius: Double
+    var body: some Solid { Cylinder(r: radius, h: 3) }
+}
+
+private struct CupWithLid: Assembly {
+    var wall = 2  // 1...4
+    var radius: Double { 19 + wall }
+
+    var body: some Assembly {
+        PlannedCup(radius: radius, wall: wall)
+        PlannedLid(radius: radius).offset(z: 40)
+    }
+}
+
+private struct JoinedBoxWithLid: Solid {
+    var body: some Solid {
+        Box(60, 40, 25).hollow(wall: 2, open: .top)
+        Box(60, 40, 3).offset(z: 25)
+    }
+}
+
+private struct PlannedTray: Solid {
+    var body: some Solid { Box(60, 40, 25).hollow(wall: 2, open: .top) }
+}
+
+private struct FlatLid: Solid {
+    var body: some Solid { Box(60, 40, 3) }
+}
+
+private struct BoxWithLid: Assembly {
+    var body: some Assembly {
+        PlannedTray()
+        FlatLid().offset(z: 25)
+    }
+}
+
+private func soundVolume(_ solid: any Solid) throws -> Double {
+    let built = solid.build()
+    #expect(built.issues.isEmpty, "\(built.issues)")
+    return try #require(built.printed.first?.shape.volume)
+}
+
+// the pairs that make the same shape
+@Test func plannedShapesAreTheSame() throws {
+    let pairs: [(any Solid, any Solid)] = [
+        (Box(40, 20, 4)
+            .adding {
+                Cylinder(d: 20, h: 4).offset(x: -20)
+                Cylinder(d: 20, h: 4).offset(x: 20)
+            },
+         Slot(60, 20).extruded(h: 4)),
+        (Outline([[-30, 0], [30, 0], [30, 8], [5, 8], [5, 40], [-5, 40], [-5, 8], [-30, 8]])
+            .extruded(h: 4),
+         Rectangle(60, 8).at(y: 4)
+            .adding { Rectangle(10, 40).at(y: 20) }
+            .extruded(h: 4)),
+        (Box(60, 40, 25)
+            .subtracting { Box(56, 36, 23).offset(z: 2) },
+         Box(60, 40, 25)
+            .hollow(wall: 2, open: .top)),
+    ]
+    for (before, after) in pairs {
+        #expect(abs(try soundVolume(before) - (try soundVolume(after))) < 0.01)
+    }
+}
+
+@Test func plannedDividerFollowsTheTray() throws {
+    let wall = 2
+    for width in [80.0, 100] {
+        let tray = Box(width, 50, 20).hollow(wall: wall, open: .top)
+        let empty = try soundVolume(tray)
+        let fixed = try soundVolume(tray.adding { Box(76, wall, 20) }) - empty
+        let following = try soundVolume(tray.adding { Box(width - 2 * wall, wall, 20) }) - empty
+        // the part of the divider inside the floor adds nothing
+        #expect(abs(following - (width - 2 * wall) * wall * 18) < 0.01)
+        #expect(abs(fixed - 76 * wall * 18) < 0.01)
+    }
+}
+
+@Test(arguments: [1.0, 2, 4]) func plannedLidFitsItsCup(wall: Double) throws {
+    let built = CupWithLid(wall: wall).build()
+    #expect(built.issues.isEmpty && built.clashes().isEmpty)
+    #expect(built.printed.count == 2)
+    let widths = built.printed.compactMap { built.size(of: $0.name)?.x }
+    #expect(widths.count == 2 && widths.allSatisfy { abs($0 - 2 * (19 + wall)) < 1e-3 })
+}
+
+@Test func plannedHoleStaysOpen() throws {
+    let closed = try soundVolume(Box(40, 40, 6)
+        .subtracting { Cylinder(d: 10, h: 6) }
+        .adding { Cylinder(d: 20, h: 18) })
+    let open = try soundVolume(Box(40, 40, 6)
+        .adding { Cylinder(d: 20, h: 18) }
+        .subtracting { Cylinder(d: 10, h: 18) })
+    #expect(abs(closed - open - Double.pi * 25 * 18) < 0.01)
+}
+
+@Test func plannedRoundingLeavesThePost() throws {
+    let both = try soundVolume(Box(60, 40, 5)
+        .adding { Box(10, 10, 20) }
+        .fillet(3, edges: .vertical))
+    let plateOnly = try soundVolume(Box(60, 40, 5)
+        .fillet(3, edges: .vertical)
+        .adding { Box(10, 10, 20) })
+    // four round corners take this much from each mm of height, and 15 mm of the post is above the plate
+    let corners = (4 - Double.pi) * 9
+    #expect(abs(plateOnly - both - corners * 15) < 0.01)
+}
+
+// measured with a thin bar straight through a corner, since `walls` leaves out the insides of corners
+@Test func plannedBoxHasEvenWalls() throws {
+    func corner(_ box: Modified) throws -> Double {
+        let bar = 0.01
+        let inWall = box.intersecting { Box(10, bar, 1).rotated(45).offset(x: 28, y: 18, z: 10) }
+        return try soundVolume(inWall) / bar
+    }
+    let thin = try corner(Box(60, 40, 25)
+        .fillet(6, edges: .vertical)
+        .cut(on: .top, depth: 23) { Rectangle(56, 36) })
+    let even = try corner(Box(60, 40, 25)
+        .fillet(6, edges: .vertical)
+        .hollow(wall: 2, open: .top))
+    #expect(abs(thin - (6 - 4 * 2.0.squareRoot())) < 0.02, "\(thin)")
+    #expect(abs(even - 2) < 0.02, "\(even)")
+
+    // no bigger than the wall, the rounding has to come after
+    #expect(!Box(60, 40, 25).fillet(2, edges: .vertical).hollow(wall: 2, open: .top).build().issues.isEmpty)
+    #expect(Box(60, 40, 25).hollow(wall: 2, open: .top).fillet(2, edges: .vertical).build().issues.isEmpty)
+}
+
+@Test func plannedPortKeepsItsHeight() throws {
+    func middle(_ height: Double, _ port: (Modified) -> Modified) throws -> Double {
+        let box = Box(60, 40, height).hollow(wall: 2, open: .top)
+        let plug = try #require(box.subtracting { port(box) }.shape?.bounds)
+        return (plug.min.z + plug.max.z) / 2
+    }
+    for height in [25.0, 40] {
+        let fromMiddle = try middle(height) { $0.cut(on: .front) { Slot(9, 3.5).at(y: -4.5) } }
+        let fromFloor = try middle(height) { $0.cut(on: .front, from: .bottom) { Slot(9, 3.5).at(y: 8) } }
+        #expect(abs(fromMiddle - (height / 2 - 4.5)) < 0.01)
+        #expect(abs(fromFloor - 8) < 0.01)
+    }
+}
+
+@Test func plannedPartsAreSeparate() throws {
+    #expect(JoinedBoxWithLid().build().printed.count == 1)
+    let built = BoxWithLid().build()
+    #expect(built.printed.count == 2 && built.issues.isEmpty && built.clashes().isEmpty)
+}
+
+@Test(arguments: [40.0, 80, 120]) func plannedTrayBuilds(width: Double) {
+    #expect(Tray(width: width).build().issues.isEmpty)
+}

@@ -46,6 +46,7 @@ letCAD itself needs only Swift: see <doc:CheckingAModel> to build and test a mod
 
 ### Making a Part
 
+- <doc:PlanningAPart>
 - <doc:CombiningSolids>
 - <doc:ChoosingEdges>
 - <doc:SidesAndFaces>

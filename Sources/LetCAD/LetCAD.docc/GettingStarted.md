@@ -69,4 +69,5 @@ func export() throws {
 
 - <doc:tutorials/LetCADTutorials> builds three models step by step.
 - <doc:CombiningSolids> covers the building blocks and how they join.
+- <doc:PlanningAPart> helps you choose how to build a shape.
 - <doc:PuttingPartsTogether> is about models of several parts.
