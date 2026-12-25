@@ -105,6 +105,7 @@ public struct Constraint {
     let rows: [Node]
     let label: String
     var problem: String? = nil  // a rule that can't be used as written
+    var at: CodeLine? = nil  // where it is written in the code
 }
 
 // MARK: - Equations
@@ -269,8 +270,17 @@ extension Unknown {
 /// Collects the rules written in an outline's closure.
 @resultBuilder
 public enum ConstraintBuilder {
-    public static func buildExpression(_ c: Constraint) -> [Constraint] { [c] }
-    public static func buildExpression(_ c: [Constraint]) -> [Constraint] { c }
+    // a rule is an operator or a property, neither of which can ask where it is written: the builder can
+    public static func buildExpression(_ c: Constraint, file: String = #fileID, line: Int = #line, column: Int = #column) -> [Constraint] {
+        buildExpression([c], file: file, line: line, column: column)
+    }
+    public static func buildExpression(_ c: [Constraint], file: String = #fileID, line: Int = #line, column: Int = #column) -> [Constraint] {
+        c.map { rule in
+            var rule = rule
+            rule.at = rule.at ?? CodeLine(file: file, line: line, column: column)
+            return rule
+        }
+    }
     public static func buildExpression(_ s: Stroke) -> [Constraint] { [] }  // a line or an arc with no rules of its own
     public static func buildBlock(_ parts: [Constraint]...) -> [Constraint] { parts.flatMap { $0 } }
     public static func buildOptional(_ part: [Constraint]?) -> [Constraint] { part ?? [] }
@@ -366,7 +376,7 @@ final class Drawing: @unchecked Sendable {  // used by one thread, while its Out
         result.drawn = DrawnSketch(strokes, x: solution.x, free: Set(analysis.free), ways: unknowns.count - analysis.rank, mirror: mirror,
                                    rules: all.indices.dropFirst(joints.count).map { i in
             let touched = Set(all[i].rows.flatMap(Drawing.unknowns).compactMap { $0.owner?.number })
-            return .init(label: all[i].label, strokes: touched.map { $0 - 1 }.sorted(), state: broken.contains(i) ? .broken : again.contains(i) ? .twice : .holds)
+            return .init(label: all[i].label, strokes: touched.map { $0 - 1 }.sorted(), state: broken.contains(i) ? .broken : again.contains(i) ? .twice : .holds, at: all[i].at)
         })
 
         guard solution.converged else {

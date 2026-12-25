@@ -17,6 +17,7 @@ struct DrawnSketch: Equatable, Sendable {
         var label: String
         var strokes: [Int]  // the sides it is about, from 0
         var state: State
+        var at: CodeLine?
     }
 
     var sides: [Side] = []
@@ -46,9 +47,13 @@ struct DrawnSketch: Equatable, Sendable {
         var j: [String: Any] = [
             "sides": sides.map { s -> [String: Any] in
                 ["name": s.name, "kind": s.kind, "start": [s.start.x, s.start.y], "heading": s.heading, "length": s.length, "curvature": s.curvature,
-                 "free": s.free, "file": s.at.file, "line": s.at.line]
+                 "free": s.free, "file": s.at.file, "line": s.at.line, "column": s.at.column]
             },
-            "rules": rules.map { ["label": $0.label, "sides": $0.strokes, "state": $0.state.rawValue] as [String: Any] },
+            "rules": rules.map { r -> [String: Any] in
+                var rule: [String: Any] = ["label": r.label, "sides": r.strokes, "state": r.state.rawValue]
+                if let at = r.at { (rule["file"], rule["line"], rule["column"]) = (at.file, at.line, at.column) }
+                return rule
+            },
             "ways": ways, "notes": notes, "solved": solved,
         ]
         if let mirror { j["mirror"] = mirror }
