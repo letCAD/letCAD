@@ -286,6 +286,9 @@ private func straight(wideR: Double, tubeR: Double) -> Double {
         let rules = try #require(all.first?["rules"] as? [[String: Any]])
         #expect(rules.count == 7 && rules.allSatisfy { $0["state"] as? String == "holds" })
         #expect(rules.last?["label"] as? String == "right length = 20" && rules.last?["sides"] as? [Int] == [1])
+        // each with the line it is written on: four on one, then one on each
+        let lines = rules.compactMap { $0["line"] as? Int }, first = lines.first ?? 0
+        #expect(lines.prefix(6) == [first, first, first, first, first + 1, first + 2] && rules.allSatisfy { $0["file"] as? String == "ConstraintTests.swift" })
         #expect(all[0]["ways"] as? Int == 0 && all[0]["solved"] as? Bool == true)
         #expect(try sketches(Extruded(Outline([[0, 0], [5, 0], [5, 5]]), h: 2)).isEmpty)  // drawn by hand, without rules
     }
