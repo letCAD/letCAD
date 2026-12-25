@@ -32,9 +32,7 @@ private enum Gallery {
             Cylinder(r: 18.8, h: 6)  // slides into the cup
             Cylinder(r: 21, h: 20.9)
         }
-        .subtracting {
-            Cylinder(r: 17.6, h: 25.9).offset(z: -1)
-        }
+        .cut(on: .bottom, depth: 24.9) { Circle(r: 17.6) }
         .chamfer(0.8, edges: .top)
         .cut(on: .top, depth: 0.6) {
             Text("D CELL", size: 8.5)
