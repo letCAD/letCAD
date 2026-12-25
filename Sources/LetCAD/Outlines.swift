@@ -38,6 +38,7 @@ public struct Outline: Profile, ProfilePrimitive {
     let start: SIMD2<Double>
     let segments: [Segment]  // closed: the last one ends at the start
     var notes: [String] = []  // from solving `Outline { rules }`: what is decided twice or not at all
+    var drawn: DrawnSketch? = nil  // the lines, arcs and rules it was solved from
     var solved = true  // false when its rules can't all hold, and it has no segments
 
     /// Drawn from `start`, side by side, and closed with a straight line.
@@ -110,7 +111,11 @@ public struct Outline: Profile, ProfilePrimitive {
     public var description: String { solved ? "Outline of \(segments.count) sides" : "Outline whose rules can't all hold" }
 
     // the notes a solid made from it adds: why it couldn't be solved, or what its rules leave free
-    var issues: [String] { notes.map { "Outline: \($0)" } }
+    // Every solid asks for them, so this is also where the preview learns which sketches the model uses
+    var issues: [String] {
+        if let drawn { DrawnSketches.current?.add(drawn) }
+        return notes.map { "Outline: \($0)" }
+    }
 
     func wire(at z: Double) -> Wire? { wire(origin: SIMD3(0, 0, z), u: SIMD3(1, 0, 0), v: SIMD3(0, 1, 0)) }
 

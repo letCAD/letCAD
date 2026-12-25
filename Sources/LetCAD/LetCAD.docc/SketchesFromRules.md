@@ -62,3 +62,8 @@ Sizes can be sums of each other, as in `a.length == b.length * 2 + 3`.
 
 A rule decided twice, a size nothing decides, and rules that can't all hold are named in the
 build's `issues`. The names you give, as in `Arc("bend")`, are used there.
+
+### See the sketch
+
+letCAD Studio draws the sketch flat, with each side's name and size. What the rules leave free, and
+the rules that disagree, are shown in colour.

@@ -12,7 +12,8 @@ import OCCTSwift
 extension Solid {
     /// The preview as JSON, for the viewer.
     public func previewJSON() -> String {
-        let s = sketched(self)
+        let drawn = DrawnSketches()
+        let s = DrawnSketches.$current.withValue(drawn) { sketched(self) }
         let parts = s.allParts
         var out: [String: Any] = [
             "version": 1,
@@ -24,6 +25,7 @@ extension Solid {
             },
             "issues": s.issues,
         ]
+        if !drawn.all.isEmpty { out["sketches"] = drawn.all.map(\.json) }
         if let b = parts.compactMap({ $0.node.bounds(.identity) }).reduce(nil, { $0?.union($1) ?? $1 }) { out["bounds"] = b.json }
         let data = (try? JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
