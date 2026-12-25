@@ -27,6 +27,8 @@ extension Solid {
         ]
         if !drawn.all.isEmpty { out["sketches"] = drawn.all.map(\.json) }
         if let b = parts.compactMap({ $0.node.bounds(.identity) }).reduce(nil, { $0?.union($1) ?? $1 }) { out["bounds"] = b.json }
+        // JSON has no infinity: writing one isn't an error that can be caught, it stops the program
+        guard JSONSerialization.isValidJSONObject(out) else { return #"{"error":"a size of the preview is not a number"}"# }
         let data = (try? JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
     }

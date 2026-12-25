@@ -363,7 +363,7 @@ final class Drawing: @unchecked Sendable {  // used by one thread, while its Out
         layout(size: size, mirrored: mirror != nil)
         settle(tape, unknowns)
 
-        let solution = Solver.solve(tape, from: unknowns.map(\.value), scale: scale)
+        let solution = drawable(Solver.solve(tape, from: unknowns.map(\.value), scale: scale), tape, unknowns, scale)
         result.iterations = solution.iterations
         for (u, v) in zip(unknowns, solution.x) { u.value = v }
         let (_, jacobian) = tape.jacobian(solution.x)
@@ -442,6 +442,42 @@ final class Drawing: @unchecked Sendable {  // used by one thread, while its Out
             heading = s.direction.value + (s.curvatureUnknown?.value ?? s.bend.constantValue ?? 0) * s.size.value
             if s.curvatureUnknown == nil, s.bend.constantValue == 0 { heading += turn }
         }
+    }
+
+    // The rules often have more than one answer, and some can't be drawn: a side that runs backwards, or an arc that goes
+    // more than once round. From one of those, look for another: those sides turned round, or other first guesses. The one
+    // found first stays when there is none
+    private func drawable(_ found: Solution, _ tape: Tape, _ unknowns: [Unknown], _ scale: [Double]) -> Solution {
+        func curvature(_ s: Stroke, _ x: [Double]) -> Double { s.curvatureUnknown.map { x[$0.index] } ?? s.bend.constantValue ?? 0 }
+        func fits(_ x: [Double]) -> Bool {
+            strokes.allSatisfy { s in x[s.size.index] >= -1e-7 && abs(curvature(s, x) * x[s.size.index]) <= 2 * .pi + 1e-6 }
+        }
+        guard !fits(found.x), found.x.allSatisfy(\.isFinite) else { return found }
+        let next = strokes.indices.map { $0 + 1 < strokes.count ? $0 + 1 : closed && strokes.count > 1 ? 0 : nil }
+        let apart = { (a: Double, b: Double) in remainder(a - b, 2 * .pi) }
+        var last = found.x
+        for _ in 0..<4 {
+            func heading(_ i: Int) -> Double { last[strokes[i].direction.index] }
+            func end(_ i: Int) -> Double { heading(i) + curvature(strokes[i], last) * last[strokes[i].size.index] }
+            let smooth = strokes.indices.map { i in next[i].map { abs(apart(end(i), heading($0))) < 1e-3 } ?? false }
+            for s in strokes {
+                let length = last[s.size.index], k = curvature(s, last)
+                if length < 0, k == 0 { last[s.direction.index] += .pi }
+                last[s.size.index] = abs(length).truncatingRemainder(dividingBy: abs(k) > 1e-9 ? 2 * .pi / abs(k) : .infinity)
+            }
+            // an arc that met its neighbours without a kink still does
+            for (i, s) in strokes.enumerated() where abs(curvature(s, last)) > 1e-9 {
+                if let before = next.firstIndex(of: i), smooth[before] { last[s.direction.index] = end(before) }
+                guard let after = next[i], smooth[i] else { continue }
+                let k = curvature(s, last), turn = apart(heading(after), heading(i)) * (k < 0 ? -1 : 1)
+                last[s.size.index] = (turn < -1e-9 ? turn + 2 * .pi : max(turn, 0)) / abs(k)
+            }
+            let next = Solver.solve(tape, from: last, scale: scale)
+            if next.converged, fits(next.x) { return next }
+            guard next.x.allSatisfy(\.isFinite) else { break }
+            last = next.x
+        }
+        return found
     }
 
     // the stroke's own values, laid out at the unknowns' indices

@@ -182,6 +182,45 @@ private func straight(wideR: Double, tubeR: Double) -> Double {
         #expect(render(Extruded(sections[0].outline, h: 6.5)).issues.isEmpty)
     }
 
+    // Examples/pipe-clip in Studio, the half from the wall back to the axis
+    private func clip(pipe: Double, ears: Double, foot: Double, rounding: Double, wall: Double = 3) -> Outline {
+        Outline(mirroredAcross: .y) {
+            let base = Line("base"), end = Line("end"), ear = Line("ear")
+            let bend = Arc("bend", r: rounding, turning: .right), side = Line("side"), hoop = Arc("hoop")
+            base.start == .origin
+            base.heading == 0
+            base.length == pipe / 2 + wall + ears
+            end.heading == 90
+            end.length == foot
+            ear.heading == 180
+            bend.tangent(to: ear)
+            side.tangent(to: bend)
+            side.vertical
+            hoop.tangent(to: side)
+            hoop.center == [0, pipe / 2]
+            hoop.radius == pipe / 2 + wall
+            hoop.end.x == 0
+        }
+    }
+
+    @Test func sidesThatRunBackwardsAreTurnedRound() {
+        var tried = 0, wrong: [String] = []
+        for pipe in stride(from: 18.0, through: 40, by: 2) {
+            for ears in [14.0, 18, 24] {
+                for foot in [4.0, 6] {
+                    for rounding in [3.0, 4] where foot + rounding < pipe / 2 {
+                        tried += 1
+                        let o = clip(pipe: pipe, ears: ears, foot: foot, rounding: rounding), x = pipe / 2 + 3
+                        // its corners as worked out by hand, up to the top of the hoop
+                        let hand: [SIMD2<Double>] = [[x + ears, 0], [x + ears, foot], [x + rounding, foot], [x, foot + rounding], [x, pipe / 2], [0, pipe + 3]]
+                        if !(o.solved && o.notes.isEmpty && zip(ends(o), hand).allSatisfy { near($0, $1, 1e-5) }) { wrong.append("pipe \(pipe) ears \(ears) foot \(foot) rounding \(rounding): \(o.notes) \(ends(o).prefix(6))") }
+                    }
+                }
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) of \(tried), like \(wrong.prefix(4))")
+    }
+
     @Test func aSketchSolvesFastEnoughToDragASlider() {
         // the quickest of a few rounds, so other tests sharing the machine don't count; about 0.2 ms optimised
         // and 3 to 11 ms in a debug build on CI, so the bound only catches a solver that got far slower
