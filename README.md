@@ -11,6 +11,7 @@ Built on [Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT), the open-sour
 [![CI](https://github.com/letCAD/letCAD/actions/workflows/ci.yml/badge.svg)](https://github.com/letCAD/letCAD/actions/workflows/ci.yml)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-1c1d22?logo=apple&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20arm64-1c1d22?logo=linux&logoColor=white)
 ![SwiftPM](https://img.shields.io/badge/SwiftPM-compatible-f2b400)
 [![Documentation](https://img.shields.io/badge/docs-read-2f7de1)](https://swiftpackageindex.com/letCAD/letCAD/documentation)
 [![MIT](https://img.shields.io/badge/licence-MIT-4c9a5b)](LICENSE)
@@ -231,7 +232,10 @@ back
 .package(url: "https://github.com/letCAD/letCAD.git", from: "0.1.0")
 ```
 
-Add the product `LetCAD`, or `Parts` for the standard parts too. It needs Xcode 26, and the first build downloads Open CASCADE, about 150 MB.
+Add the product `LetCAD`, or `Parts` for the standard parts too. The first build downloads Open CASCADE, about 150 MB.
+
+- **Mac**: it needs Xcode 26.
+- **Linux**: it needs [Swift 6.3](https://www.swift.org/install/linux/) or later, on Ubuntu 22.04, Debian 12 or newer. Engraved text uses the fonts you have installed: `fonts-liberation` has the one that stands in for Helvetica.
 
 ## Learn more
 

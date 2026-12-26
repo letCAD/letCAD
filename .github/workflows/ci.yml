@@ -1,4 +1,4 @@
-# Builds letCAD on macOS and runs the tests
+# Builds letCAD on macOS and Linux and runs the tests
 name: CI
 
 on:
@@ -39,6 +39,35 @@ jobs:
 
       - name: Build
         run: swift build
+
+      - name: Test
+        run: swift test
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.4-noble
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # engraved text is written with Liberation Sans
+      - name: Fonts
+        run: apt-get update && apt-get install -y fonts-liberation
+
+      - name: Cache SwiftPM builds
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ runner.arch }}-6.4-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ runner.arch }}-6.4-${{ hashFiles('Package.resolved', 'Package.swift') }}-
+
+      - name: Build
+        run: swift build --build-tests
 
       - name: Test
         run: swift test
