@@ -196,7 +196,7 @@ export const keyCover = defineFeature(function(context is Context, id is Id, def
 
 - **Limits.** FeatureScript's bounds are enforced when a size is typed. The ranges in letCAD's comments are for the sliders of [letCAD Studio](https://github.com/letCAD/Studio), and code can go past them. The minimums are the script's; four maximums are lower, because a slider up to the script's 100,000 mm would be of no use.
 - **Checks.** A failed check stops the script with an error on the size at fault. In letCAD the message is one of the assembly's `notes` and the `if` leaves the part out. The size at fault isn't marked, and it is a note, not an error: Studio's `c2c build` prints it and still exits with 0.
-- **Where they run.** The script is a feature in Onshape, beside others in the same document. The letCAD version is a Swift package that builds on a Mac, with or without Studio.
+- **Where they run.** The script is a feature in Onshape, beside others in the same document. The letCAD version is a Swift package that builds on a Mac or Linux, with or without Studio.
 
 [`FeatureScriptTests`](../Tests/PartsTests/FeatureScriptTests.swift) checks the letCAD solid against the script's operations repeated one by one with OCCTSwift. The script itself has not been compared from Onshape.
 

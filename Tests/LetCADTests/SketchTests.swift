@@ -261,7 +261,6 @@ extension LetCADTests {
             #expect(near(b.min.x, -20) && near(b.max.y, 15) && near(b.min.z, 0))
         }
 
-        #if canImport(CoreText)
         @Test func letteringIsASketchToo() throws {
             let letters = Text("AO", size: 10)
             #expect(letters.flat.faces.count == 2 && letters.contours.allSatisfy { $0.holes.count == 1 })
@@ -271,7 +270,6 @@ extension LetCADTests {
             #expect(slope.issues.isEmpty && slope.solids.first?.solidCount == 1)
             #expect(Rectangle(30, 14).subtracting { letters }.flat.issues.isEmpty)
         }
-        #endif
 
         // MARK: - Arch
 

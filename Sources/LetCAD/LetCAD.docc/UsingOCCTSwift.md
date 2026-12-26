@@ -10,7 +10,7 @@ and import it beside LetCAD. Use the copy letCAD uses, a frozen OCCTSwift 4.0.2,
 can't have two:
 
 ```swift
-.package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.1")
+.package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.2")
 ```
 
 ### Use a shape as a solid

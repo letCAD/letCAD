@@ -182,12 +182,10 @@ extension LetCADTests {
             #expect(near(try depth(4, Box(20, 10, 4).adding { Box(3).offset(x: -8, z: -3) }), 4.5))
         }
 
-        #if canImport(CoreText)
         @Test func letteringIsRaisedInThePreview() throws {
             try same("letters", wedge().extrude(onFace: .sloped, h: 1) { Text("AO", size: 10) })
             try same("between letters", wedge().cut(onFace: .sloped, depth: 1) { Text("AO", size: 10) }.extrude(onFace: .facing([1, 0, 1]).at(.top), h: 2) { Circle(d: 2) }, within: 0.05)
         }
-        #endif
 
         // left out with a note, rather than drawn in the wrong place
         @Test func anUncertainFaceIsLeftOut() {

@@ -12,7 +12,8 @@ import CoreText
 /// Box(40, 20, 3).adding { Extruded(Text("v2", size: 6), h: 0.8).offset(z: 3) }  // embossed
 /// ```
 ///
-/// Any font installed on the Mac works, by its PostScript name, such as "Helvetica-Bold" or "Menlo-Regular".
+/// Any font installed on the computer works, by its PostScript name, such as "Helvetica-Bold" or "Menlo-Regular". Linux
+/// seldom has Helvetica: Liberation Sans, drawn to the same widths, takes its place there when it is installed.
 public struct Text: Profile, ProfilePrimitive {
     public var string: String
     public var size: Double
@@ -71,12 +72,33 @@ public struct Text: Profile, ProfilePrimitive {
 
     // the outlines of the letters, in mm, centred on the origin
     static func contours(_ string: String, size: Double, font name: String) -> [Outline] {
-        #if canImport(CoreText)
         guard !string.isEmpty, size > 0 else { return [] }
+        let drawn = Text.letters(string, size: size, font: name)
+        // centred on the origin
+        let all = drawn.flatMap { [$0.start] + $0.segments.map(\.end) }
+        guard let first = all.first else { return [] }
+        let low = all.reduce(first) { pointwiseMin($0, $1) }, high = all.reduce(first) { pointwiseMax($0, $1) }
+        let centre = (low + high) / 2
+        return drawn.map { contour in
+            Outline(contour.start - centre, contour.segments.map { segment in
+                switch segment {
+                case .line(let p): .line(to: p - centre)
+                case .arc(let m, let p): .arc(through: m - centre, to: p - centre)
+                case .curve(let a, let b, let p): .curve(a - centre, b - centre, to: p - centre)
+                case .corner(let p, let r): .corner(p - centre, r: r)
+                }
+            })
+        }
+    }
+
+    private typealias Drawn = (start: SIMD2<Double>, segments: [Outline.Segment])
+
+    #if canImport(CoreText)
+    private static func letters(_ string: String, size: Double, font name: String) -> [Drawn] {
         let font = CTFontCreateWithName(name as CFString, CGFloat(size), nil)
         let text = NSAttributedString(string: string, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
         let line = CTLineCreateWithAttributedString(text)
-        var drawn: [(start: SIMD2<Double>, segments: [Outline.Segment])] = []
+        var drawn: [Drawn] = []
         for run in CTLineGetGlyphRuns(line) as! [CTRun] {
             let attributes = CTRunGetAttributes(run) as NSDictionary
             let runFont = attributes[kCTFontAttributeName as String].map { $0 as! CTFont } ?? font
@@ -125,25 +147,44 @@ public struct Text: Profile, ProfilePrimitive {
                 finish()
             }
         }
-        // centred on the origin
-        let all = drawn.flatMap { [$0.start] + $0.segments.map(\.end) }
-        guard let first = all.first else { return [] }
-        let low = all.reduce(first) { pointwiseMin($0, $1) }, high = all.reduce(first) { pointwiseMax($0, $1) }
-        let centre = (low + high) / 2
-        return drawn.map { contour in
-            Outline(contour.start - centre, contour.segments.map { segment in
-                switch segment {
-                case .line(let p): .line(to: p - centre)
-                case .arc(let m, let p): .arc(through: m - centre, to: p - centre)
-                case .curve(let a, let b, let p): .curve(a - centre, b - centre, to: p - centre)
-                case .corner(let p, let r): .corner(p - centre, r: r)
-                }
-            })
-        }
-        #else
-        return []
-        #endif
+        return drawn
     }
+    #else
+    var issues: [String] {
+        guard !string.isEmpty, InstalledFonts.shared.font(font) == nil else { return [] }
+        return ["There is no font installed to write \"\(string)\" with. On Ubuntu and Debian: sudo apt install fonts-liberation"]
+    }
+
+    // the letters are read from the font's own file
+    private static func letters(_ string: String, size: Double, font name: String) -> [Drawn] {
+        var drawn: [Drawn] = []
+        for letter in InstalledFonts.shared.font(name)?.outlines(string, size: size) ?? [] {
+            var start = SIMD2<Double>.zero, at = start
+            var segments: [Outline.Segment] = []
+            func finish() {
+                if segments.count > 1 { drawn.append((start, segments)) }
+                segments = []
+            }
+            func add(_ segment: Outline.Segment) {
+                let d = segment.end - at
+                if (d * d).sum() > 1e-12 { segments.append(segment) }
+                at = segment.end
+            }
+            for step in letter {
+                switch step {
+                case .move(let p):
+                    finish()
+                    (start, at) = (p, p)
+                case .line(let p): add(.line(to: p))
+                case .quadratic(let q, let p): add(.curve(at + (q - at) * (2.0 / 3), p + (q - p) * (2.0 / 3), to: p))
+                case .cubic(let a, let b, let p): add(.curve(a, b, to: p))
+                }
+            }
+            finish()
+        }
+        return drawn
+    }
+    #endif
 }
 
 // the area inside a closed outline of straight lines

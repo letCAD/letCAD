@@ -1,6 +1,11 @@
 // swift-tools-version: 6.1
 import PackageDescription
 
+// Swift 6.2 for Linux gives a solid with a `@PartsBuilder` a closure where its parts should be, and the model crashes
+#if os(Linux) && !compiler(>=6.3)
+#error("letCAD needs Swift 6.3 or later on Linux: https://www.swift.org/install/linux")
+#endif
+
 let package = Package(
     name: "letCAD",
     platforms: [.macOS(.v13)],
@@ -10,7 +15,7 @@ let package = Package(
     ],
     dependencies: [
         // our frozen copy of OCCTSwift 4.0.2, so its download can't disappear: its LETCAD.md says what differs
-        .package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.1")
+        .package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.2")
     ],
     targets: [
         // a declarative way to write the model, like SwiftUI. It uses OCCTSwift only
