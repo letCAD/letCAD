@@ -428,26 +428,68 @@ extension Solid {
         }, slow: true, at: CodeLine(file: file, line: line, column: column))
     }
 
-    /// Rounding that grows or shrinks along each edge, from `start` at one end to `end` at the other.
+    /// Rounding that changes along each edge, from one radius to another, and `through` a third halfway if there is one.
+    /// It goes from the left end of an edge to the right one, from front to back, and from the bottom to the top.
     ///
     /// ```swift
-    /// .fillet(from: 1, to: 4, edges: .vertical.and(.back))
+    /// .fillet(from: 2, to: 6, edges: .vertical)                          // 2 mm at the foot, 6 mm at the top
+    /// .fillet(from: 1, through: 6, to: 1, edges: .top.and(.front))       // widest in the middle
+    /// .fillet(from: 2, to: 6, toward: .left, edges: .top)                // all round the top, widest on the left
     /// ```
-    public func fillet(from start: Double, to end: Double, edges selector: Edges, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
-        let name = "Rounding \(start) to \(end) mm"
-        return Modified(self, { input in
+    ///
+    /// `toward` is for edges that meet: it measures across all of them together, from one end to the other, so they have the
+    /// same radius where they meet, and an edge that goes straight across has one radius all along. The rim of a round hole
+    /// has no ends, so there it needs a side to go `toward`. A radius of 0 fades out.
+    public func fillet(from start: Double, through middle: Double? = nil, to end: Double, toward side: Side? = nil, edges selector: Edges, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        var radii = [(at: 0.0, r: start), (at: 1.0, r: end)]
+        if let middle { radii.insert((at: 0.5, r: middle), at: 1) }
+        let name = "Rounding " + radii.map { "\($0.r)" }.joined(separator: " to ") + " mm"
+        return fillet(radii, toward: side, edges: selector, name: name, CodeLine(file: file, line: line, column: column))
+    }
+
+    /// The same with radii at places of your own, 0 where an edge starts and 1 where it ends. The change in between is
+    /// smooth and stays between the radii given.
+    ///
+    /// ```swift
+    /// .fillet([(at: 0, r: 1), (at: 0.2, r: 6), (at: 1, r: 1)], edges: .top.and(.front))   // widest near the left end
+    /// ```
+    public func fillet(_ radii: [(at: Double, r: Double)], toward side: Side? = nil, edges selector: Edges, file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        let name = "Rounding " + radii.map { "\($0.r)" }.joined(separator: ", ") + " mm"
+        return fillet(radii, toward: side, edges: selector, name: name, CodeLine(file: file, line: line, column: column))
+    }
+
+    private func fillet(_ radii: [(at: Double, r: Double)], toward side: Side?, edges selector: Edges, name: String, _ at: CodeLine) -> Modified {
+        Modified(self, { input in
             var r = input
-            if Picking.capture(&r, file, line) { return r }
-            guard start > 0, end > 0, let shape = r.fused() else { return r }
+            if Picking.capture(&r, at.file, at.line) { return r }
+            guard radii.contains(where: { $0.r > 0 }), let shape = r.fused() else { return r }
+            guard let law = RadiusLaw(radii) else {
+                r.issues.append("\(name): the places must go up, from 0 to 1, and no radius can be below 0")
+                return r
+            }
             let edges = selector.select(in: shape, before: r.before, tags: r.tags)
             guard !edges.isEmpty else {
                 r.issues.append("\(name): no edge matches")
                 return r
             }
-            for scale in [1, 0.75, 0.5] {
-                if let done = shape.filleted(edges: edges, startRadius: start * scale, endRadius: end * scale), done.isValid,
-                   done.solidCount == shape.solidCount {
-                    if scale < 1 { r.issues.append("\(name) reduced to \(Int(scale * 100))%") }
+            guard let laws = law.along(edges, of: shape, toward: side) else {
+                r.issues.append("\(name): the edges don't go toward the \(side.map { "\($0)" } ?? "end"), left sharp")
+                return r
+            }
+            // a rim that ends where it starts can't have two radii there
+            if side == nil, law.points.first?.r != law.points.last?.r, edges.contains(where: { edge in
+                let ends = edge.points(count: 2)
+                return ends.count == 2 && length(ends[0] - ends[1]) < Edges.tolerance
+            }) {
+                r.issues.append("\(name): a closed edge has no ends, say which side it goes `toward`")
+                return r
+            }
+            for scale in [1, nearlyFull, 0.75, 0.5] {
+                let list = laws.map { edge, points in
+                    EvolvingFilletEdge(edge: edge, radiusPoints: points.map { ($0.at, max($0.r * scale, RadiusLaw.least)) })
+                }
+                if let done = shape.filletEvolving(list), done.isValid, done.solidCount == shape.solidCount {
+                    if scale < nearlyFull { r.issues.append("\(name) reduced to \(Int(scale * 100))%") }
                     r.solids = [done]
                     return r
                 }
@@ -456,9 +498,104 @@ extension Solid {
             return r
         }, preview: { input in
             var r = input
+            guard radii.contains(where: { $0.r > 0 }) else { return r }
             r.issues.append("\(name): these edges are shown sharp in the instant preview")
             r.unsure = true
             return r
-        }, slow: true, at: CodeLine(file: file, line: line, column: column))
+        }, slow: true, at: at)
+    }
+}
+
+// A radius that changes along an edge. OpenCascade draws its own curve through the radii it is given, which can go far
+// past them: 1, 6 and 1 mm at 0, 0.2 and 1 came out 7.9 mm wide. So it gets this curve instead, at enough places
+struct RadiusLaw {
+    typealias Point = (at: Double, r: Double)
+
+    static let least = 0.01  // OpenCascade has no rounding of 0 mm, so one that fades out ends in this
+
+    let points: [Point]
+    private let slopes: [Double]
+
+    init?(_ radii: [Point]) {
+        guard let first = radii.first, let last = radii.last, radii.allSatisfy({ $0.r >= 0 && $0.r.isFinite && (0...1).contains($0.at) }),
+              zip(radii, radii.dropFirst()).allSatisfy({ $1.at - $0.at > 1e-6 }) else { return nil }
+        // the first and last radius go on to the ends
+        points = (first.at > 0 ? [(0, first.r)] : []) + radii + (last.at < 1 ? [(1, last.r)] : [])
+        let steps = zip(points, points.dropFirst()).map { ($1.r - $0.r) / ($1.at - $0.at) }
+        let widths = zip(points, points.dropFirst()).map { $1.at - $0.at }
+        // a cubic between each two that stays between them (Fritsch and Butland), eased at the ends as OpenCascade does for two radii
+        slopes = points.indices.map { i in
+            if i == 0 { return steps[0] * 3 / 7 }
+            if i == steps.count { return steps[i - 1] * 3 / 7 }
+            let (a, b) = (steps[i - 1], steps[i])
+            guard a * b > 0 else { return 0 }
+            let (u, v) = (2 * widths[i] + widths[i - 1], widths[i] + 2 * widths[i - 1])
+            return (u + v) / (u / a + v / b)
+        }
+    }
+
+    func radius(at t: Double) -> Double {
+        let i = min(max((points.lastIndex { $0.at <= t } ?? 0), 0), points.count - 2)
+        let (p, q) = (points[i], points[i + 1])
+        let w = q.at - p.at, x = min(max((t - p.at) / w, 0), 1)
+        return p.r + x * (w * slopes[i] + x * (3 * (q.r - p.r) - w * (2 * slopes[i] + slopes[i + 1]) + x * (w * (slopes[i] + slopes[i + 1]) - 2 * (q.r - p.r))))
+    }
+
+    // the radii for each edge, at places from its start to its end; nil when all the edges go straight across `side`
+    func along(_ edges: [OCCTSwift.Edge], of shape: Shape, toward side: Side?) -> [(edge: OCCTSwift.Edge, points: [Point])]? {
+        let runs = RadiusLaw.runs(edges, of: shape)
+        guard let side else {
+            let chosen = Set(edges.map(\.index))
+            return runs.filter { chosen.contains($0.edge.index) }.map { edge, backwards in
+                let ends = edge.points(count: 2)
+                guard let way = ends.first.flatMap({ first in ends.last.map { $0 - first } }) else { return (edge, sampled(from: 0, to: 1)) }
+                let longest = (0..<3).max { abs(way[$0]) < abs(way[$1]) - Edges.tolerance } ?? 0
+                let falls = way[longest] < 0
+                return (edge, falls != backwards ? sampled(from: 1, to: 0) : sampled(from: 0, to: 1))
+            }
+        }
+        let steps = 32
+        let ways = runs.map { edge, backwards in
+            let way = (EdgeCurve(edge)?.points(count: steps + 1) ?? edge.points(count: steps + 1)).map { $0[side.axis.index] * side.sign }
+            return (edge: edge, way: backwards ? way.reversed() : way)
+        }
+        guard let low = ways.flatMap(\.way).min(), let high = ways.flatMap(\.way).max(), high - low > Edges.tolerance else { return nil }
+        return ways.map { edge, way in
+            let places = way.map { ($0 - low) / (high - low) }
+            guard let first = places.first, let last = places.last else { return (edge, sampled(from: 0, to: 1)) }
+            if edge.curveType == .line { return (edge, sampled(from: first, to: last)) }
+            return (edge, places.enumerated().map { (Double($0.offset) / Double(places.count - 1), radius(at: $0.element)) })
+        }
+    }
+
+    // OpenCascade rounds edges that run smoothly into each other as one, with the ones between that weren't chosen, and
+    // measures along all of them the same way, which is backwards for some
+    private static func runs(_ edges: [OCCTSwift.Edge], of shape: Shape) -> [(edge: OCCTSwift.Edge, backwards: Bool)] {
+        guard let builder = FilletBuilder(shape: shape) else { return edges.map { ($0, false) } }
+        for edge in edges { builder.addEdge(edge, radius: 1) }
+        let all = Dictionary(grouping: shape.edges()) { builder.contour(for: $0) }
+        guard builder.contourCount > 0 else { return edges.map { ($0, false) } }  // none it can round: it says so later
+        return (0..<builder.contourCount).flatMap { i in
+            (0..<builder.edgeCount(contour: i + 1)).compactMap { j -> (edge: OCCTSwift.Edge, backwards: Bool)? in
+                guard let piece = builder.edge(contour: i + 1, index: j + 1), let points = piece.edges().first?.points(count: 5),
+                      let edge = all[i + 1]?.first(where: { zip($0.points(count: 5), points).allSatisfy { length($0 - $1) < 1e-6 } }) else { return nil }
+                return (edge, piece.orientation == .reversed)
+            }
+        }
+    }
+
+    // along a straight edge that goes from one place to another
+    private func sampled(from a: Double, to b: Double) -> [Point] {
+        let (low, high) = (min(a, b), max(a, b))
+        guard high - low > 1e-6 else { return [(0, radius(at: a)), (1, radius(at: a))] }
+        let whole = low < 1e-6 && high > 1 - 1e-6
+        // two radii end to end is a curve OpenCascade has itself
+        var places = whole && points.count == 2 ? [0, 1] : [low]
+        if places.count == 1 {
+            let stops = [low] + points.map(\.at).filter { $0 > low + 1e-6 && $0 < high - 1e-6 } + [high]
+            for (p, q) in zip(stops, stops.dropFirst()) { places += (1...12).map { p + (q - p) * Double($0) / 12 } }
+        }
+        let list = places.map { (at: ($0 - a) / (b - a), r: radius(at: $0)) }
+        return (a < b ? list : list.reversed()).map { (min(max($0.at, 0), 1), $0.r) }
     }
 }

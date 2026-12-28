@@ -67,6 +67,32 @@ Round them in one step when they need different radii. Each edge takes the first
 Box(60, 40, 20).fillet([(6, .vertical), (2, .top)])
 ```
 
+### A radius that changes along the edge
+
+```swift
+Box(60, 40, 20).fillet(from: 2, to: 10, edges: .vertical)
+Box(60, 40, 20).fillet(from: 1, through: 8, to: 1, edges: .top.and(.front))
+```
+
+It goes from left to right, from front to back and from the bottom to the top. `through` is the radius
+halfway. A radius of 0 fades out.
+
+Edges that meet need the same radius there, so say which side they grow toward together:
+
+```swift
+Box(60, 40, 20).fillet(from: 1, to: 8, toward: .right, edges: .top)
+```
+
+This goes all round the top: 1 mm along the left edge, 8 mm along the right one, and growing on the two
+between. The rim of a round hole needs `toward` as well, as it has no ends.
+
+For other places than the ends and the middle, say how far along each radius is, from 0 to 1:
+
+```swift
+Box(60, 40, 20)
+    .fillet([(at: 0, r: 1), (at: 0.2, r: 8), (at: 1, r: 1)], edges: .top.and(.front))
+```
+
 ### Round ends
 
 A radius can be half the width, so the two sides meet in one round end:

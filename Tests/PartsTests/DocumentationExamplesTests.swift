@@ -260,6 +260,11 @@ private enum Examples {
             .fillet(3, edges: .vertical)
             .fillet(2, edges: .of("hole").at(.top))),
         ("edges-meet", Box(60, 40, 20).fillet([(6, .vertical), (2, .top)])),
+        ("edges-growing", Box(60, 40, 20).fillet(from: 2, to: 10, edges: .vertical)),
+        ("edges-growing-round", Box(60, 40, 20).fillet(from: 1, to: 8, toward: .right, edges: .top)),
+        ("edges-widest-in-the-middle", Box(60, 40, 20).fillet(from: 1, through: 8, to: 1, edges: .top.and(.front))),
+        ("edges-several-radii", Box(60, 40, 20)
+            .fillet([(at: 0, r: 1), (at: 0.2, r: 8), (at: 1, r: 1)], edges: .top.and(.front))),
     ] }
 
     static var sides: [(String, any Solid)] { [

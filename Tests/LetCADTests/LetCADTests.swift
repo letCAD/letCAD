@@ -729,6 +729,87 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(render(Box(10).chamfer(20)).issues.contains { $0.contains("left sharp") || $0.contains("reduced") })
     }
 
+    // the radius of a rounding along the edge between the top and a side, at a point of that edge: how far in the solid
+    // starts, straight in from the edge
+    private func rounding(_ solid: Rendered, at p: SIMD3<Double>, out: SIMD3<Double>) -> Double {
+        guard let shape = solid.solids.first else { return .nan }
+        let inward = -(out + [0, 0, 1]) / 2.squareRoot()
+        var low = 0.0, high = 10.0
+        for _ in 0..<30 {
+            let middle = (low + high) / 2
+            if shape.classify(point: p + inward * middle, tolerance: 1e-7) == .outside { low = middle } else { high = middle }
+        }
+        return low / (2.squareRoot() - 1)
+    }
+
+    @Test func aRoundingGrowsTowardASide() throws {
+        // the area a slice loses to four round corners is (4 - pi) r²
+        func radius(_ solid: some Solid, _ z: Double) -> Double { ((400 - solid.section(z: z).flat.area) / (4 - .pi)).squareRoot() }
+        let up = Box(20).fillet(from: 1, to: 5, edges: .vertical)
+        let down = Box(20).fillet(from: 1, to: 5, toward: .bottom, edges: .vertical)
+        #expect(up.build().issues.isEmpty && down.build().issues.isEmpty)
+        #expect(near(radius(up, 0.01), 1, 0.02) && near(radius(up, 10), 3, 0.02) && near(radius(up, 19.99), 5, 0.02))
+        #expect(near(radius(down, 0.01), 5, 0.02) && near(radius(down, 19.99), 1, 0.02))
+        // it meets in the middle at the top, and fades out at the foot
+        #expect(Box(20).fillet(from: 0, to: 10, toward: .top, edges: .vertical).build().issues.isEmpty)
+    }
+
+    @Test func aRoundingGoesFromLeftToRightAndFrontToBack() throws {
+        // whichever way OpenCascade runs along each edge
+        let sides: [(rule: Edges, from: SIMD3<Double>, to: SIMD3<Double>, out: SIMD3<Double>)] = [
+            (.front, [-19, -15, 20], [19, -15, 20], [0, -1, 0]), (.back, [-19, 15, 20], [19, 15, 20], [0, 1, 0]),
+            (.left, [-20, -14, 20], [-20, 14, 20], [-1, 0, 0]), (.right, [20, -14, 20], [20, 14, 20], [1, 0, 0])]
+        for block in [Box(40, 30, 20).once(), Box(40, 30, 20).mirrored(.x).once(), Box(30, 40, 20).rotated(90).once()] {
+            for (rule, from, to, out) in sides {
+                let r = render(block.fillet(from: 1, to: 5, edges: .top.and(rule)))
+                #expect(r.issues.isEmpty && near(rounding(r, at: from, out: out), 1, 0.15) && near(rounding(r, at: to, out: out), 5, 0.15))
+            }
+        }
+    }
+
+    @Test func aRoundingGrowsAllRoundARim() throws {
+        // edges that run into each other, some of them backwards for OpenCascade: right on every side, whichever way it grows
+        let block = Box(40, 30, 20).fillet(6, edges: .vertical).once()
+        let middles: [(side: Side, at: SIMD3<Double>)] = [(.right, [20, 0, 20]), (.left, [-20, 0, 20]), (.back, [0, 15, 20]), (.front, [0, -15, 20])]
+        for (side, _) in middles {
+            let r = render(block.fillet(from: 1, to: 4, toward: side, edges: .top))
+            #expect(r.issues.isEmpty)
+            for (other, at) in middles {
+                let expected = other == side ? 4 : other.axis == side.axis ? 1 : 2.5
+                #expect(near(rounding(r, at: at, out: other.normal), expected, 0.02), "toward \(side), at the \(other)")
+            }
+        }
+        let rim = render(Cylinder(d: 30, h: 10).fillet(from: 1, to: 4, toward: .right, edges: .top))
+        #expect(rim.issues.isEmpty)
+        #expect(near(rounding(rim, at: [15, 0, 10], out: [1, 0, 0]), 4, 0.02) && near(rounding(rim, at: [-15, 0, 10], out: [-1, 0, 0]), 1, 0.02))
+        #expect(near(rounding(rim, at: [0, 15, 10], out: [0, 1, 0]), 2.5, 0.02))
+    }
+
+    @Test func severalRadiiAlongAnEdge() throws {
+        let r = render(Box(40, 20, 20).fillet([(at: 0, r: 1), (at: 0.25, r: 6), (at: 1, r: 1)], edges: .top.and(.front)))
+        #expect(r.issues.isEmpty)
+        let along = stride(from: -19.0, through: 19, by: 2).map { (x: Double) in rounding(r, at: [x, -10, 20], out: [0, -1, 0]) }
+        // OpenCascade's own curve through these goes to nearly 8 mm
+        #expect(near(try #require(along.max()), 6, 0.05) && along.allSatisfy { $0 > 0.98 })
+        #expect(near(rounding(r, at: [-10, -10, 20], out: [0, -1, 0]), 6, 0.05))
+        let middle = render(Box(40, 20, 20).fillet(from: 1, through: 6, to: 2, edges: .top.and(.front)))
+        #expect(near(rounding(middle, at: [0, -10, 20], out: [0, -1, 0]), 6, 0.02) && near(rounding(middle, at: [19.9, -10, 20], out: [0, -1, 0]), 2, 0.05))
+        // the inside corners where a wall stands on a plate
+        let wall = Box(40, 40, 5).adding { Box(40, 5, 25) }.withoutSeams()
+            .fillet(from: 2, through: 8, to: 2, edges: .new.and(.parallel(to: .x)).at(.bottom))
+        #expect(wall.build().issues.isEmpty && (wall.volume ?? 0) > 12_400)  // 12 000 without
+    }
+
+    @Test func aChangingRadiusSaysWhatIsWrong() {
+        func issue(_ solid: some Solid) -> String { solid.build().issues.joined() }
+        #expect(issue(Box(20).fillet(from: 1, to: 3, toward: .top, edges: .top)).contains("don't go toward the top"))
+        #expect(issue(Cylinder(d: 20, h: 5).fillet(from: 1, to: 3, edges: .top)).contains("closed edge"))
+        #expect(issue(Box(20).fillet([(at: 0.5, r: 1), (at: 0.2, r: 2)], edges: .top)).contains("must go up"))
+        #expect(issue(Box(20).fillet(from: 1, to: 3, toward: .top, edges: .circles)).contains("no edge matches"))
+        #expect(issue(Box(20).fillet(from: 5, to: 18, toward: .top, edges: .vertical)).contains("reduced to 50%"))
+        #expect(issue(Box(20).fillet(from: 0, to: 0, toward: .top, edges: .vertical)).isEmpty)
+    }
+
     @Test func draftNarrowsTheSidesGoingUp() throws {
         let r = render(Box(20, 20, 10).drafted(5))
         let shape = try #require(r.solids.first)
