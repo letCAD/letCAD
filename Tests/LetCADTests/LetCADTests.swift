@@ -634,6 +634,43 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(render(Box(20).cut(on: .top) { HoleProfile(d: 4, opening: .bore(diameter: 3, depth: 2)) }).issues.count == 1)
     }
 
+    @Test func holesGoThroughASide() throws {
+        let box = Box(40, 30, 20), full = 24000.0, round = { (d: Double) in Double.pi * d * d / 4 }
+        func left(_ solid: some Solid) -> Double {
+            let r = render(solid)
+            #expect(r.issues.isEmpty, "\(r.issues)")
+            return volume(r)
+        }
+        // through everything, whichever the side, and to a depth
+        for side in Side.allCases {
+            let through = [40.0, 30, 20][side.axis.index]
+            #expect(near(left(box.hole(5, on: side)), full - round(5) * through, 0.01), "\(side)")
+            #expect(near(left(box.hole(5, on: side, depth: 12)), full - round(5) * 12, 0.01), "\(side)")
+        }
+        // the tip is below the depth: 5 / 2 / tan(59°) = 1.5022
+        #expect(near(left(box.hole(5, on: .top, depth: 12, tip: 118)), full - round(5) * (12 + 1.5022 / 3), 0.01))
+        // through the wall of a hollow, or both with `.all`
+        let cup = Box(40, 30, 20).hollow(wall: 2, open: .top), walls = left(cup)
+        #expect(near(left(cup.hole(5, on: .front)), walls - round(5) * 2, 0.01))
+        #expect(near(left(cup.hole(5, on: .front, depth: .all)), walls - round(5) * 4, 0.01))
+
+        // where it's put, with sizes too
+        let x = 10.0
+        let one = try #require(render(box.hole(5, on: .front, from: .bottom, at: (x, 6), depth: 4)).solids.first)
+        #expect(one.classify(point: SIMD3(10, -14, 6)) == .outside && one.classify(point: SIMD3(-10, -14, 6)) == .inside)
+        #expect(near(left(box.hole(5, on: .top, at: (10, 0), (-10, 0))), full - 2 * round(5) * 20, 0.01))
+        #expect(near(left(box.hole(5, on: .top, at: .corners(28, 18))), full - 4 * round(5) * 20, 0.01))
+        #expect(near(left(box.hole(3, on: .top, at: .circle(6, d: 20))), full - 6 * round(3) * 20, 0.01))
+        #expect(near(left(box.hole(3, on: .top, at: .grid(3, 2, spacing: 8))), full - 6 * round(3) * 20, 0.01))
+        #expect(near(left(box.hole(3, on: .top, at: [[10, 0], [-10, 5]])), full - 2 * round(3) * 20, 0.01))
+
+        // the instant preview has it too, and what can't be made says so
+        guard case .subtract(_, let tool)? = sketched(box.hole(5, on: .top, at: (10, 0), depth: 12)).solids.first else { Issue.record("no hole in the preview"); return }
+        let b = try #require(tool.bounds(.identity))
+        #expect(near(b.min.x, 7.5, 0.05) && near(b.max.x, 12.5, 0.05) && near(b.min.z, 8))
+        #expect(render(box.hole(0, on: .top)).issues.count == 1)
+    }
+
     // the preview draws a skin where a cut ends exactly on the solid's edge, so there it goes a little past it
     @Test func aCutThatEndsAtTheEdgeIsOpenInThePreview() throws {
         func tool(_ solid: some Solid) throws -> Extent {

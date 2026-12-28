@@ -43,6 +43,8 @@
 - ``hollow(wall:open:)-(_,Side)``
 - ``hollow(wall:open:)-(_,[Side])``
 - ``cut(on:from:start:depth:_:)``
+- ``hole(_:on:from:at:depth:tip:file:line:column:)-6ha98``
+- ``hole(_:on:from:at:depth:tip:file:line:column:)-(_,_,_,[SIMD2<Double>],_,_,_,_,_)``
 - ``extrude(on:from:h:twist:scale:_:)``
 - ``drafted(_:from:)``
 

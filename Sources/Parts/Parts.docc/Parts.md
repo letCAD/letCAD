@@ -34,6 +34,16 @@ struct Plate: Assembly {
 Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
 with `.offset(z:)`. Nuts, washers and bearings stand on z = 0.
 
+### A hole for a screw
+
+`hole` takes a screw's size, on any side, and `head:` makes room for its head:
+
+```swift
+Box(60, 40, 10)
+    .hole(.m3, on: .top, at: .corners(50, 30), head: .socket)
+    .hole(.m4, on: .front)
+```
+
 ### In a cut
 
 Written without its depth, a hole goes in a `cut`. The cut says how deep it goes, and turns it to the
@@ -108,6 +118,7 @@ build's `issues`.
 ### Holes
 
 - ``Hole``
+- ``ScrewHead``
 - ``Pattern``
 
 ### Bearings and Extrusion

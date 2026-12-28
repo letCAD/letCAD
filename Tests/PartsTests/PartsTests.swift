@@ -176,6 +176,29 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         #expect(insert.depth == 6.7)
     }
 
+    // a hole for a screw is the cut with its `Hole`
+    @Test func aScrewsSizeMakesItsHole() throws {
+        let plate = Box(60, 40, 12)
+        let same: [(String, any Solid, any Solid)] = [
+            ("through", plate.hole(.m3, on: .top), plate.cut(on: .top) { Hole.clearance(.m3) }),
+            ("fit", plate.hole(.m3, on: .front, fit: .loose, depth: 9), plate.cut(on: .front, depth: 9) { Hole.clearance(.m3, fit: .loose) }),
+            ("countersunk", plate.hole(.m3, on: .bottom, from: .top, at: (10, -5), head: .countersunk),
+             plate.cut(on: .bottom, from: .top) { Countersink(.m3).at(x: 10, y: -5) }),
+            ("socket", plate.hole(.m3, on: .top, at: .corners(50, 30), head: .socket, depth: 8),
+             plate.cut(on: .top, depth: 8) { for p in Pattern.corners(50, 30) { Hole.counterbore(.m3).at(x: p.x, y: p.y) } }),
+            ("button", plate.hole(.m4, on: .left, head: .button, depth: 20), plate.cut(on: .left, depth: 20) { Hole.counterbore(.m4, head: .button) }),
+        ]
+        for (name, holed, cut) in same {
+            let left = try #require(cut.volume)
+            #expect(holed.build().issues.isEmpty && left < 60 * 40 * 12 - 10, "\(name)")
+            #expect(near(holed.volume, left, 0.01) && near(holed.overlap(with: cut), left, 0.01), "\(name)")
+        }
+        // the tip goes below the depth, under a head too: 3.4 / 2 / tan(59°) = 1.0215
+        let flat = try #require(plate.hole(.m3, on: .top, head: .socket, depth: 8).volume)
+        let pointed = try #require(plate.hole(.m3, on: .top, head: .socket, depth: 8, tip: 118).volume)
+        #expect(near(flat - pointed, Double.pi * 1.7 * 1.7 * 1.0215 / 3, 0.01))
+    }
+
     @Test func screwsFitTheirHoles() throws {
         let lid = Box(20, 20, 5).subtracting { Hole.counterbore(.m3, depth: 5).offset(z: 5) }
         let screw = SocketHeadScrew(.m3, length: 10).offset(z: 5 - 3)  // seated at the bottom of the bore

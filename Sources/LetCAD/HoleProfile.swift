@@ -29,6 +29,9 @@ public struct HoleProfile: Profile, ProfilePrimitive {
         self.tip = tip.flatMap { $0 > 0 && $0 < 180 ? $0 : nil }
     }
 
+    // the same with a cone at the bottom
+    package func pointed(_ tip: Double?) -> HoleProfile { HoleProfile(d: diameter, opening: opening, tip: tip, longest: longest) }
+
     public var description: String {
         switch opening {
         case nil: "Hole ⌀\(diameter)"

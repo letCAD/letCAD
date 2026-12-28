@@ -37,6 +37,31 @@ Box(60, 40, 10)
     .cut(on: .top, depth: 0.6) { Text("letCAD", size: 10) }
 ```
 
+### Make a hole
+
+`hole` makes a round hole in the middle of a side. `at:` puts it elsewhere, x to the right and y up
+like a cut, or makes several:
+
+```swift
+Box(60, 40, 10)
+    .hole(8, on: .top)
+    .hole(3, on: .front, at: (-20, 0), (20, 0), depth: 12)
+    .hole(3.4, on: .top, at: .corners(50, 30))
+```
+
+Without a `depth:` it goes through the wall of a hollow, or through everything when there isn't one.
+A number is measured from the surface, and `.all` always goes through everything. The bottom is flat.
+`tip: 118` adds the cone a drill leaves, below the depth.
+
+With `import Parts` it takes the size of a screw, and makes room for its head:
+
+```swift
+Box(60, 40, 10)
+    .hole(.m3, on: .top, at: .corners(50, 30), head: .countersunk)
+```
+
+`head:` can also be `.socket` or `.button`.
+
 ### Countersink a screw
 
 ``Countersink`` is a hole that opens in a cone at the surface, so the screw's head ends flush with it.
