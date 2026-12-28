@@ -229,7 +229,7 @@ back
 ## Install
 
 ```swift
-.package(url: "https://github.com/letCAD/letCAD.git", from: "0.1.0")
+.package(url: "https://github.com/letCAD/letCAD.git", from: "0.2.0")
 ```
 
 Add the product `LetCAD`, or `Parts` for the standard parts too. The first build downloads Open CASCADE, about 150 MB.

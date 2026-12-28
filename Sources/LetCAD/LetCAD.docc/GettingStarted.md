@@ -4,8 +4,8 @@ Add letCAD to a package, write a part and save it as a file you can print.
 
 ## Overview
 
-A letCAD model is an ordinary Swift package. You need Xcode 26, and the first build downloads
-OpenCascade, about 150 MB.
+A letCAD model is an ordinary Swift package. You need Xcode 26 on a Mac, or Swift 6.3 on Linux,
+and the first build downloads OpenCascade, about 150 MB.
 
 ### Add the dependency
 
@@ -16,7 +16,7 @@ import PackageDescription
 let package = Package(
     name: "cube",
     platforms: [.macOS(.v13)],
-    dependencies: [.package(url: "https://github.com/letCAD/letCAD.git", from: "0.1.0")],
+    dependencies: [.package(url: "https://github.com/letCAD/letCAD.git", from: "0.2.0")],
     targets: [.target(name: "cube", dependencies: [.product(name: "LetCAD", package: "letCAD")])]
 )
 ```
