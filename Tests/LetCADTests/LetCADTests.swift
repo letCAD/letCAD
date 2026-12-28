@@ -583,6 +583,57 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(volume(render(Box(20).cut(on: .top, start: 0, depth: 5) { Rectangle(10, 10) })), 7500, 0.01))
     }
 
+    @Test func aCountersinkOpensAtTheSurfaceOfEverySide() throws {
+        // ⌀4 opening to ⌀8: the cone is 2 deep, and takes this much more than the hole
+        let hole = { (h: Double) in Double.pi * 4 * h }, cone = Double.pi * 2 / 3 * (16 + 8 + 4) - Double.pi * 4 * 2
+        func inside(_ r: Rendered, _ side: Side, _ depth: Double, _ out: Double) throws -> Bool {
+            let (u, _) = SideFrame.axes(side)
+            return try #require(r.solids.first).classify(point: SIMD3(0, 0, 10) + side.normal * (10 - depth) + u * (3 + out)) == .inside
+        }
+        for side in Side.allCases {
+            let solid = Box(20).cut(on: side) { Countersink(d: 4, head: 8).at(x: 3) }, r = render(solid)
+            #expect(r.issues.isEmpty && near(volume(r), 8000 - hole(20) - cone, 0.01), "\(side)")
+            // 3.5 from the axis: air just under the surface, plastic below the cone
+            #expect(try !inside(r, side, 0.3, 3.5) && inside(r, side, 0.7, 3.5) && inside(r, side, 19.7, 3.5), "\(side)")
+            // the instant preview takes the same piece away
+            guard case .subtract(_, let tool)? = sketched(solid).solids.first else { Issue.record("no cut in the preview"); continue }
+            let b = try #require(tool.bounds(.identity)), across = SideFrame.axes(side).v
+            #expect(near((b.size * across * across).sum(), 8, 0.05), "\(side)")
+        }
+        // below the surface the cone starts where the cut does, and it stays whole in a shallow cut
+        let sunk = render(Box(20).cut(on: .top, start: 3, depth: 6) { Countersink(d: 4, head: 8).at(x: 3) })
+        #expect(sunk.issues.isEmpty && near(volume(sunk), 8000 - hole(6) - cone, 0.01))
+        #expect(try inside(sunk, .top, 2.9, 0) && !inside(sunk, .top, 3.3, 3.5) && inside(sunk, .top, 3.7, 3.5))
+        #expect(near(volume(render(Box(20).cut(on: .top, depth: 1) { Countersink(d: 4, head: 8) })), 8000 - hole(2) - cone, 0.01))
+        // on a face, and through a hollow's wall
+        #expect(near(volume(render(Box(20).cut(onFace: .on(.top)) { Countersink(d: 4, head: 8) })), 8000 - hole(20) - cone, 0.01))
+        let box = Box(40, 40, 20).hollow(wall: 3, open: .top)
+        #expect(near(volume(render(box.cut(on: .front) { Countersink(d: 4, head: 8) })), volume(render(box)) - hole(3) - cone, 0.01))
+        // flat anywhere else, and a head that is no wider than the hole says so
+        #expect(near(volume(render(Countersink(d: 4, head: 8).extruded(h: 5))), hole(5), 0.01))
+        let straight = render(Box(20).cut(on: .top) { Countersink(d: 4, head: 4) })
+        #expect(straight.issues.count == 1 && near(volume(straight), 8000 - hole(20), 0.01))
+    }
+
+    // the instant preview takes away as much as the cut does, wherever the hole is wider or pointed
+    @Test func theHolesOfACutAreTheSameInThePreview() throws {
+        let holes = [HoleProfile(d: 4), HoleProfile(d: 4, opening: .cone(diameter: 8)), HoleProfile(d: 4, opening: .bore(diameter: 8, depth: 3)),
+                     HoleProfile(d: 4, opening: .hex(acrossFlats: 7, depth: 3)), HoleProfile(d: 4, tip: 118), HoleProfile(d: 4, longest: 5)]
+        for hole in holes {
+            for surface in [0, SideFrame.margin] {
+                let made = try #require(hole.cutter(depth: 10, surface: surface)?.tightBounds.map(Extent.init))
+                let drawn = try #require(hole.cutterPreview(depth: 10, surface: surface)?.bounds(.identity))
+                #expect(length(made.min - drawn.min) < 0.05 && length(made.max - drawn.max) < 0.05, "\(hole) at \(surface): \(made) \(drawn)")
+                #expect(near(made.max.z, SideFrame.margin, 1e-6), "\(hole)")
+            }
+        }
+        // a bore below the surface starts where the cut does, and stays whole in a shallow one
+        let bore = HoleProfile(d: 4, opening: .bore(diameter: 8, depth: 3))
+        #expect(near(volume(render(Box(20).cut(on: .top, start: 2, depth: 6) { bore })), 8000 - Double.pi * (16 * 3 + 4 * 3), 0.01))
+        #expect(near(volume(render(Box(20).cut(on: .top, depth: 1) { bore })), 8000 - Double.pi * 16 * 3, 0.01))
+        #expect(render(Box(20).cut(on: .top) { HoleProfile(d: 4, opening: .bore(diameter: 3, depth: 2)) }).issues.count == 1)
+    }
+
     // the preview draws a skin where a cut ends exactly on the solid's edge, so there it goes a little past it
     @Test func aCutThatEndsAtTheEdgeIsOpenInThePreview() throws {
         func tool(_ solid: some Solid) throws -> Extent {

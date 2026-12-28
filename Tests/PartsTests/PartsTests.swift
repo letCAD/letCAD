@@ -127,6 +127,55 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         #expect(near(HexNut(.m3).offset(z: 6 - 2.4).overlap(with: trap), 0, 0.05))
     }
 
+    @Test func aCountersinkInACutIsTheHoleOnThatSide() throws {
+        let plate = Box(20, 20, 6)
+        #expect(Countersink(.m3).diameter == 3.4 && near(Countersink(.m3).head, 7.12))
+        // the bottom: the hole turned over, where y goes towards the front
+        let cut = plate.cut(on: .bottom, from: .top) { Countersink(.m3).at(y: -5) }
+        let hole = plate.subtracting { Hole.countersink(.m3, depth: 6).rotated(180, around: .x).offset(y: -5) }
+        #expect(cut.build().issues.isEmpty)
+        let left = try #require(hole.volume)
+        #expect(near(cut.volume, left, 0.01) && near(cut.overlap(with: hole), left, 0.01))
+        // the screw ends flush
+        let tight = plate.cut(on: .top) { Countersink(.m4, gap: 0) }
+        #expect(near(CountersunkScrew(.m4, length: 10).offset(z: 6).overlap(with: tight), 0, 0.05))
+    }
+
+    // each hole in a cut is the solid it is in `subtracting`, on the bottom and with the same depth
+    @Test func everyHoleGoesInACut() throws {
+        let plate = Box(30, 30, 12)
+        let holes: [(String, HoleProfile, Hole)] = [
+            ("clearance", Hole.clearance(.m3, fit: .loose), .clearance(.m3, depth: 8, fit: .loose)),
+            ("tap", Hole.tap(.m4), .tap(.m4, depth: 8)),
+            ("drilled", Hole.drilled(d: 5), .drilled(d: 5, depth: 8)),
+            ("drilled with a tip", Hole.drilled(d: 5, tip: 118), .drilled(d: 5, depth: 8, tip: 118)),
+            ("counterbore", Hole.counterbore(.m3), .counterbore(.m3, depth: 8)),
+            ("button counterbore", Hole.counterbore(.m4, head: .button, sink: 1), .counterbore(.m4, depth: 8, head: .button, sink: 1)),
+            ("countersink", Hole.countersink(.m3), .countersink(.m3, depth: 8)),
+            ("insert", Hole.insert(.m3), .insert(.m3)),
+            ("nut trap", Hole.nutTrap(.m3), .nutTrap(.m3, depth: 8)),
+        ]
+        for (name, drawn, hole) in holes {
+            let cut = plate.cut(on: .bottom, depth: 8) { drawn.at(x: 4, y: -5) }
+            let solid = plate.subtracting { hole.rotated(180, around: .x).offset(x: 4, y: 5) }
+            let left = try #require(solid.volume)
+            #expect(cut.build().issues.isEmpty && left < 12 * 900 - 10, "\(name)")
+            #expect(near(cut.volume, left, 0.01) && near(cut.overlap(with: solid), left, 0.01), "\(name)")
+        }
+        // an insert stops by itself where a cut goes through, and at a shallower cut
+        let deep = { (h: Double) in 12 * 900 - Double.pi * 4 * h }
+        #expect(near(plate.cut(on: .top) { Hole.insert(.m3) }.volume, deep(6.7), 0.01))
+        #expect(near(plate.cut(on: .top, depth: 3) { Hole.insert(.m3) }.volume, deep(3), 0.01))
+        #expect(near(plate.cut(on: .top, start: 2, depth: .all) { Hole.insert(.m3) }.volume, deep(6.7), 0.01))
+        // a screw sits in its counterbore, on a side
+        let block = Box(30, 30, 30).cut(on: .front) { Hole.counterbore(.m3) }
+        let screw = SocketHeadScrew(.m3, length: 10).rotated(90, around: .x).offset(y: -15 + 3, z: 15)
+        #expect(near(screw.overlap(with: block), 0, 0.05) && near(screw.gap(to: block), 0, 0.05))
+        // without a type, an insert is still a solid
+        let insert = Hole.insert(.m3)
+        #expect(insert.depth == 6.7)
+    }
+
     @Test func screwsFitTheirHoles() throws {
         let lid = Box(20, 20, 5).subtracting { Hole.counterbore(.m3, depth: 5).offset(z: 5) }
         let screw = SocketHeadScrew(.m3, length: 10).offset(z: 5 - 3)  // seated at the bottom of the bore

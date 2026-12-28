@@ -257,6 +257,13 @@ private enum Examples {
             .cut(on: .back, from: .bottom, start: 3, depth: 4) {
                 Rectangle(8, 14).at(y: 7)
             }),
+        ("sides-countersink", Box(40, 20, 6)
+            .cut(on: .bottom, from: .top) { Countersink(.m3).at(y: -5) }),
+        ("sides-holes", Box(40, 20, 8)
+            .cut(on: .bottom) {
+                Hole.counterbore(.m3).at(x: 12)
+                Hole.nutTrap(.m3).at(x: -12)
+            }),
         ("sides-engraved", Box(60, 40, 10)
             .cut(on: .top, depth: 0.6) { Text("letCAD", size: 10) }),
         ("sides-text", Box(60, 40, 10)

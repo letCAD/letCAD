@@ -34,6 +34,21 @@ struct Plate: Assembly {
 Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
 with `.offset(z:)`. Nuts, washers and bearings stand on z = 0.
 
+### In a cut
+
+Written without its depth, a hole goes in a `cut`. The cut says how deep it goes, and turns it to the
+side:
+
+```swift
+Box(40, 20, 8)
+    .cut(on: .bottom) {
+        Hole.counterbore(.m3).at(x: 12)
+        Hole.nutTrap(.m3).at(x: -12)
+    }
+```
+
+`Hole.insert(.m3)` is as deep as its insert needs, unless the cut is shallower.
+
 ### The tip of a drill
 
 A drill leaves a cone at the bottom. Give `tip:` its angle, and it is cut below the depth:
