@@ -1,10 +1,10 @@
 # ``Parts``
 
-Screws, nuts, bearings and connectors in their standard sizes, with holes that fit them.
+Screws, nuts, bearings, batteries, servos and connectors in their real sizes, with holes that fit them.
 
 ## Overview
 
-Each part takes its sizes from the standard's tables, and so does the hole for it. A screw, its hole
+Each part takes its sizes from the standard's tables, or from a datasheet, and so does the hole for it. A screw, its hole
 and its nut always agree:
 
 ```swift
@@ -32,7 +32,8 @@ struct Plate: Assembly {
 ### Where they stand
 
 Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
-with `.offset(z:)`. Nuts, washers and bearings stand on z = 0.
+with `.offset(z:)`. Nuts, washers, bearings, batteries and
+standoffs stand on z = 0. A servo's tabs rest on it, with its body below.
 
 ### A hole for a screw
 
@@ -67,6 +68,38 @@ A drill leaves a cone at the bottom. Give `tip:` its angle, and it is cut below 
 Box(20, 20, 20)
     .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }
 ```
+
+### A battery
+
+`seat` is the pocket a battery stands in, from the surface down. Sizes are the largest a cell may be, so
+any one fits:
+
+```swift
+Box(24, 24, 40)
+    .subtracting { Battery(.cr2032).seat().offset(z: 40) }
+```
+
+### A servo
+
+`cutout` is the opening the body goes through, and `screws` the points for the screws. The shaft is at
+the middle of the drawing:
+
+```swift
+struct ServoPlate: Assembly {
+    let servo = Servo(.mg90s)
+
+    var body: some Assembly {
+        Box(30, 50, 4)
+            .cut(on: .top) { servo.cutout() }
+            .hole(servo.screw.tapDrill, on: .top, at: servo.screws)
+            .part("plate")
+        servo.offset(z: 4).ghost()
+    }
+}
+```
+
+Servos sold under one name differ by a few tenths, so measure yours and give `cutout` more `clearance`
+when it needs it.
 
 ### Several at once
 
@@ -114,6 +147,7 @@ build's `issues`.
 - ``HexNut``
 - ``Washer``
 - ``HeatSetInsert``
+- ``Standoff``
 
 ### Holes
 
@@ -126,6 +160,11 @@ build's `issues`.
 - ``Bearing``
 - ``LinearBearing``
 - ``Extrusion``
+
+### Batteries and Servos
+
+- ``Battery``
+- ``Servo``
 
 ### Connectors
 

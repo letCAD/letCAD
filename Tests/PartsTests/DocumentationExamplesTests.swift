@@ -211,6 +211,18 @@ private struct Plate: Assembly {
     }
 }
 
+private struct ServoPlate: Assembly {
+    let servo = Servo(.mg90s)
+
+    var body: some Assembly {
+        Box(30, 50, 4)
+            .cut(on: .top) { servo.cutout() }
+            .hole(servo.screw.tapDrill, on: .top, at: servo.screws)
+            .part("plate")
+        servo.offset(z: 4).ghost()
+    }
+}
+
 private struct Bracket: Solid {
     var screw = 3  // 3, 4, 5
 
@@ -371,6 +383,9 @@ private enum Examples {
         ("parts-holeed", Box(20, 20, 20)
             .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }),
         ("bracket", Bracket()),
+        ("servo-plate", ServoPlate()),
+        ("coin-cell", Box(24, 24, 40)
+            .subtracting { Battery(.cr2032).seat().offset(z: 40) }),
         ("raw-shape", Box(20).subtracting {
             Shape.cylinder(radius: 3, height: 20)
         }),
