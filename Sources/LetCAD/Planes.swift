@@ -175,9 +175,9 @@ extension Solid {
         }
         return onFace(rule, step, CodeLine(file: file, line: line, column: column), { r, plane in
             let deep = reach(r.bounds, r.wall)
-            let tool = Rendered.fusing(drawn, step) { $0.solid(depth: deep)?.moved(by: plane.rigid) }
+            let tool = Rendered.fusing(drawn, step) { $0.solidCutter(depth: deep)?.moved(by: plane.rigid) }
             r.issues += tool.issues
-            for profile in drawn { r.origins += Tracing.origins(of: profile, depth: deep) { $0.moved(by: plane.rigid) } }
+            for profile in drawn { r.origins += Tracing.origins(of: profile, depth: deep, surface: 0) { $0.moved(by: plane.rigid) } }
             if !tool.solids.isEmpty { r = boolean(r, Group(tool.solids), step, mustShrink: true) { $0 - $1 } }
         }, preview: { r, base, plane in
             var deep = reach(r.bounds, r.wall)
@@ -187,7 +187,7 @@ extension Solid {
                 let past = { (more: Double) in Plane(at: plane.origin - plane.normal * (deep + more), facing: plane.normal, up: plane.up) }
                 if [0.01, SideFrame.margin].allSatisfy({ tree.isEmpty(on: past($0), at: points) }) { deep += SideFrame.margin }
             }
-            let tool = Sketched.union(drawn.compactMap { $0.sketchTool(depth: deep)?.placed(plane.rigid) })
+            let tool = Sketched.union(drawn.compactMap { $0.sketchCutter(depth: deep)?.placed(plane.rigid) })
             r.issues += drawn.flatMap(\.notes)
             if let tool { r.solids = [.subtract(base, tool)] }
         })

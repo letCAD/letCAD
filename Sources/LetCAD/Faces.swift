@@ -149,7 +149,7 @@ extension Solid {
         let past = "\(step) starts \(start) mm in, where there is nothing left to cut"
         return Modified(self, { input in
             guard let b = input.bounds else { return input }
-            let frame = SideFrame(side, b, origin), end = end(b, input.wall), (reach, down) = tool(to: end)
+            let frame = SideFrame(side, b, origin), end = end(b, input.wall), (reach, down) = tool(to: end), surface = down - start
             var r = input
             guard !isPast(end) else {
                 r.issues.append(past)
@@ -158,7 +158,7 @@ extension Solid {
             var tools = Rendered()
             for profile in drawn {
                 tools.issues += profile.notes
-                guard let made = profile.solid(depth: reach), let local = down > 0 ? made.translated(by: SIMD3(0, 0, -down)) : made else {
+                guard let made = profile.solidCutter(depth: reach, surface: surface), let local = down > 0 ? made.translated(by: SIMD3(0, 0, -down)) : made else {
                     tools.issues.append("\(profile) could not be made")
                     continue
                 }
@@ -167,7 +167,7 @@ extension Solid {
                     continue
                 }
                 tools.solids.append(placed)
-                r.origins += Tracing.origins(of: profile, depth: reach) { frame.place(down > 0 ? $0.translated(by: SIMD3(0, 0, -down)) ?? $0 : $0) }
+                r.origins += Tracing.origins(of: profile, depth: reach, surface: surface) { frame.place(down > 0 ? $0.translated(by: SIMD3(0, 0, -down)) ?? $0 : $0) }
             }
             r.issues += tools.issues
             tools.issues = []
@@ -182,7 +182,7 @@ extension Solid {
                 return r
             }
             let frame = SideFrame(side, b, origin), place = frame.rigid.after(.translation(SIMD3(0, 0, -down)))
-            let tools = (drawn + drawn.flatMap { frame.openings($0, b) }).compactMap { $0.sketchTool(depth: reach) }.map { $0.placed(place) }
+            let tools = (drawn + drawn.flatMap { frame.openings($0, b) }).compactMap { $0.sketchCutter(depth: reach, surface: down - start) }.map { $0.placed(place) }
             guard !tools.isEmpty, let base = r.fused() else { return r }
             r.solids = [.subtract(base, Sketched.union(tools)!)]
             return r
@@ -290,12 +290,17 @@ protocol ProfilePrimitive {
     // made around the origin, x right, y up, from z = -depth to a little above 0
     func tool(depth: Double) -> Shape?
     func preview(depth: Double) -> SketchNode?  // the same, for the instant preview
+    // what a cut takes away, when that isn't the same all the way down. `surface` is the height the cut begins at
+    func cutter(depth: Double, surface: Double) -> Shape?
+    func cutterPreview(depth: Double, surface: Double) -> SketchNode?
     func flatten() -> Flat  // the same drawn flat on z = 0, see Flat
     func contour() -> [Contour]  // and as straight lines, for the preview of what is made from it
     var issues: [String] { get }  // what its drawing left out
 }
 
 extension ProfilePrimitive {
+    func cutter(depth: Double, surface: Double) -> Shape? { tool(depth: depth) }
+    func cutterPreview(depth: Double, surface: Double) -> SketchNode? { preview(depth: depth) }
     var issues: [String] { [] }
 }
 
@@ -306,6 +311,14 @@ extension Profile {
 
     func sketchTool(depth: Double) -> SketchNode? {
         (self as? any ProfilePrimitive)?.preview(depth: depth)
+    }
+
+    func solidCutter(depth: Double, surface: Double = 0) -> Shape? {
+        (self as? any ProfilePrimitive)?.cutter(depth: depth, surface: surface)
+    }
+
+    func sketchCutter(depth: Double, surface: Double = 0) -> SketchNode? {
+        (self as? any ProfilePrimitive)?.cutterPreview(depth: depth, surface: surface)
     }
 }
 
@@ -377,6 +390,34 @@ public struct Circle: Profile, ProfilePrimitive {
     }
 }
 
+/// A round hole that opens in a 90° cone, so a countersunk screw's head ends flush with the surface. It goes in a cut, on any
+/// side, and the cone is always at the surface:
+///
+/// ```swift
+/// Box(40, 20, 6).cut(on: .bottom) { Countersink(d: 3.4, head: 7.12).at(x: 12) }
+/// ```
+///
+/// With `import Parts`, `Countersink(.m3)` has the sizes of the screw.
+///
+/// The cone is cut whole, even when the cut's `depth` is less than the cone's. Anywhere but in a cut, as in `extruded(h:)` or
+/// when it is subtracted from a sketch, it is flat like the other profiles: a circle as wide as the hole.
+public struct Countersink: Profile, ProfilePrimitive {
+    public var diameter, head: Double
+    /// `d` is the hole's diameter, and `head` the cone's at the surface.
+    public init(d diameter: Double, head: Double) { (self.diameter, self.head) = (diameter, head) }
+    public var description: String { hole.description }
+
+    private var hole: HoleProfile { HoleProfile(d: diameter, opening: .cone(diameter: head)) }
+
+    var issues: [String] { hole.issues }
+    func tool(depth: Double) -> Shape? { hole.tool(depth: depth) }
+    func preview(depth: Double) -> SketchNode? { hole.preview(depth: depth) }
+    func cutter(depth: Double, surface: Double) -> Shape? { hole.cutter(depth: depth, surface: surface) }
+    func cutterPreview(depth: Double, surface: Double) -> SketchNode? { hole.cutterPreview(depth: depth, surface: surface) }
+    func flatten() -> Flat { hole.flatten() }
+    func contour() -> [Contour] { hole.contour() }
+}
+
 /// A rectangle with round ends, `length` across and `width` up; turn it with `.rotated(90)`.
 public struct Slot: Profile, ProfilePrimitive {
     public var length, width: Double
@@ -446,23 +487,24 @@ public struct PlacedProfile: Profile, ProfilePrimitive {
     let x, y, degrees: Double
     public var description: String { profile.description }
 
-    func tool(depth: Double) -> Shape? {
-        var s = profile.solid(depth: depth)
-        if degrees != 0 { s = s?.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180) }
-        return s?.translated(by: SIMD3(x, y, 0))
+    func tool(depth: Double) -> Shape? { profile.solid(depth: depth).flatMap(placed) }
+    func preview(depth: Double) -> SketchNode? { profile.sketchTool(depth: depth).map(placed) }
+    func cutter(depth: Double, surface: Double) -> Shape? { profile.solidCutter(depth: depth, surface: surface).flatMap(placed) }
+    func cutterPreview(depth: Double, surface: Double) -> SketchNode? { profile.sketchCutter(depth: depth, surface: surface).map(placed) }
+
+    func placed(_ shape: Shape) -> Shape? {
+        let turned = degrees == 0 ? shape : shape.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
+        return turned?.translated(by: SIMD3(x, y, 0))
     }
 
-    func preview(depth: Double) -> SketchNode? {
-        profile.sketchTool(depth: depth)?.placed(Rigid.translation(SIMD3(x, y, 0)).after(.rotation(SIMD3(0, 0, 1), degrees * .pi / 180)))
+    private func placed(_ node: SketchNode) -> SketchNode {
+        node.placed(Rigid.translation(SIMD3(x, y, 0)).after(.rotation(SIMD3(0, 0, 1), degrees * .pi / 180)))
     }
 
     var issues: [String] { profile.notes }
 
     func flatten() -> Flat {
-        profile.flat.map { face in
-            let turned = degrees == 0 ? face : face.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
-            return turned?.translated(by: SIMD3(x, y, 0))
-        }
+        profile.flat.map(placed)
     }
 
     func contour() -> [Contour] {

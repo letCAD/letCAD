@@ -37,6 +37,29 @@ Box(60, 40, 10)
     .cut(on: .top, depth: 0.6) { Text("letCAD", size: 10) }
 ```
 
+### Countersink a screw
+
+``Countersink`` is a hole that opens in a cone at the surface, so the screw's head ends flush with it.
+With `import Parts` it takes the screw's size:
+
+```swift
+Box(40, 20, 6)
+    .cut(on: .bottom, from: .top) { Countersink(.m3).at(y: -5) }
+```
+
+The cone opens on the side you cut, whichever it is. Without `Parts`, give the diameters of the hole
+and of the cone: `Countersink(d: 3.4, head: 7.12)`.
+
+The other holes in `Parts` go in a cut too, written without their depth:
+
+```swift
+Box(40, 20, 8)
+    .cut(on: .bottom) {
+        Hole.counterbore(.m3).at(x: 12)
+        Hole.nutTrap(.m3).at(x: -12)
+    }
+```
+
 ### Cut below the surface
 
 `start:` leaves that much of the side whole. The cut begins behind it, and `depth:` is measured from

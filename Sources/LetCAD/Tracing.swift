@@ -43,10 +43,10 @@ enum Tracing {
         return r
     }
 
-    // a profile made into a block, with the lines and arcs it was drawn with first
-    static func origins(of profile: any Profile, depth: Double, _ place: (Shape) -> Shape?) -> [Trace] {
+    // a profile made into a block, with the lines and arcs it was drawn with first. A cut gives the `surface` it begins at
+    static func origins(of profile: any Profile, depth: Double, surface: Double? = nil, _ place: (Shape) -> Shape?) -> [Trace] {
         guard isOn else { return [] }
-        return found(profile, depth).map { $0.moved(place) }
+        return found(profile, depth, surface).map { $0.moved(place) }
     }
 
     // the flat ends of a sketch stood up: where they are is said by the call, and not by the sketch
@@ -55,15 +55,16 @@ enum Tracing {
         return [Trace(at: at, shapes: heights.flatMap { z in profile.flat.faces.compactMap { $0.translated(by: SIMD3(0, 0, z)) } })]
     }
 
-    private static func found(_ profile: any Profile, _ depth: Double) -> [Trace] {
+    private static func found(_ profile: any Profile, _ depth: Double, _ surface: Double?) -> [Trace] {
         switch profile {
         case let p as LocatedProfile:
-            return found(p.profile, depth) + (p.tool(depth: depth).map { [Trace(at: p.at, shapes: [$0])] } ?? [])
+            let block = surface.map { p.cutter(depth: depth, surface: $0) } ?? p.tool(depth: depth)
+            return found(p.profile, depth, surface) + (block.map { [Trace(at: p.at, shapes: [$0])] } ?? [])
         case let p as PlacedProfile:
-            return found(p.profile, depth).map { $0.moved { p.placed($0) } }
+            return found(p.profile, depth, surface).map { $0.moved { p.placed($0) } }
         case let p as ModifiedProfile:
             let step = p.at.flatMap { at in isTheirs(at) ? p.tool(depth: depth).map { Trace(at: at, shapes: [$0], before: p.from.compactMap { $0.solid(depth: depth) }) } : nil }
-            return p.from.flatMap { found($0, depth) } + (step.map { [$0] } ?? [])
+            return p.from.flatMap { found($0, depth, nil) } + (step.map { [$0] } ?? [])
         case let p as Outline:
             return (p.drawn?.sides ?? []).filter { isTheirs($0.at) }.compactMap { side in
                 let wall = side.wire(at: -depth).flatMap { Shape.fromWire($0) }?.extruded(by: SIMD3(0, 0, depth + SideFrame.margin))
@@ -138,16 +139,11 @@ private struct LocatedProfile: Profile, ProfilePrimitive {
 
     func tool(depth: Double) -> Shape? { profile.solid(depth: depth) }
     func preview(depth: Double) -> SketchNode? { profile.sketchTool(depth: depth) }
+    func cutter(depth: Double, surface: Double) -> Shape? { profile.solidCutter(depth: depth, surface: surface) }
+    func cutterPreview(depth: Double, surface: Double) -> SketchNode? { profile.sketchCutter(depth: depth, surface: surface) }
     func flatten() -> Flat { profile.flat }
     func contour() -> [Contour] { profile.contours }
     var issues: [String] { profile.notes }
-}
-
-extension PlacedProfile {
-    fileprivate func placed(_ shape: Shape) -> Shape? {
-        let turned = degrees == 0 ? shape : shape.rotated(axis: SIMD3(0, 0, 1), angle: degrees * .pi / 180)
-        return turned?.translated(by: SIMD3(x, y, 0))
-    }
 }
 
 extension DrawnSketch.Side {

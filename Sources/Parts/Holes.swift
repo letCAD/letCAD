@@ -10,6 +10,12 @@ import LetCAD
 /// }
 /// ```
 ///
+/// Without its `depth`, a hole is drawn in a cut, which says how deep it goes and turns it to the side:
+///
+/// ```swift
+/// Box(40, 30, 6).cut(on: .bottom) { Hole.counterbore(.m3).at(x: 15) }
+/// ```
+///
 /// `gap` is the room around a head, nut or cone, per side, for a printed part.
 public struct Hole: Solid {
     enum Kind {
@@ -60,8 +66,8 @@ public struct Hole: Solid {
 
     /// A clearance hole with a 90° cone, so an ISO 10642 head ends flush with the surface.
     public static func countersink(_ size: Metric, depth: Double, fit: Metric.Fit = .normal, gap: Double = 0.2) -> Hole {
-        let top = CountersunkScrew.head(size)?.diameter ?? size.diameter * 2.24  // ISO 10642's proportion below M3
-        return Hole(kind: .countersink(hole: size.clearance(fit), top: top + 2 * gap), depth: depth)
+        let cut = Countersink(size, fit: fit, gap: gap)
+        return Hole(kind: .countersink(hole: cut.diameter, top: cut.head), depth: depth)
     }
 
     /// For a heat-set insert, 1 mm deeper than the insert so the melted plastic has somewhere to go.
@@ -107,6 +113,73 @@ public struct Hole: Solid {
             Cylinder(d: hole, h: depth + 1).offset(z: -depth)
             Extruded(.regular(6, acrossFlats: flats), h: pocket + 1).offset(z: -pocket)
         }
+    }
+}
+
+// MARK: - In a cut
+
+// The same holes without a depth, as profiles. Their sizes are the ones above
+extension Hole {
+    /// Through a part, for the screw to pass, in a cut: `.cut(on: .top) { Hole.clearance(.m3) }`.
+    public static func clearance(_ size: Metric, fit: Metric.Fit = .normal) -> HoleProfile {
+        clearance(size, depth: 0, fit: fit).profile()
+    }
+
+    /// For tapping a thread, in a cut: `.cut(on: .top, depth: 8) { Hole.tap(.m4) }`.
+    public static func tap(_ size: Metric) -> HoleProfile { tap(size, depth: 0).profile() }
+
+    /// Any round hole, in a cut. `tip` ends it in the cone a drill leaves, below the cut's `depth`:
+    /// `.cut(on: .top, depth: 12) { Hole.drilled(d: 5, tip: 118) }`.
+    public static func drilled(d diameter: Double, tip: Double? = nil) -> HoleProfile {
+        drilled(d: diameter, depth: 0, tip: tip).profile()
+    }
+
+    /// A clearance hole with a bore for the head at the surface, in a cut: `.cut(on: .top) { Hole.counterbore(.m3) }`.
+    public static func counterbore(_ size: Metric, head: Head = .socket, fit: Metric.Fit = .normal,
+                                   gap: Double = 0.5, sink: Double = 0) -> HoleProfile {
+        counterbore(size, depth: 0, head: head, fit: fit, gap: gap, sink: sink).profile()
+    }
+
+    /// A clearance hole with a 90° cone at the surface, in a cut. The same as `Countersink(.m3)`.
+    public static func countersink(_ size: Metric, fit: Metric.Fit = .normal, gap: Double = 0.2) -> HoleProfile {
+        countersink(size, depth: 0, fit: fit, gap: gap).profile()
+    }
+
+    /// For a heat-set insert, in a cut: `.cut(on: .top) { Hole.insert(.m3) }`. It is as deep as the insert needs, 1 mm more
+    /// than its length, and never deeper than the cut.
+    // `let hole = Hole.insert(.m3)` stays the solid it always was
+    @_disfavoredOverload public static func insert(_ size: Metric, length: Double? = nil) -> HoleProfile {
+        let hole: Hole = insert(size, length: length)
+        return hole.profile(longest: hole.depth)
+    }
+
+    /// A hex pocket at the surface a nut drops into, with the clearance hole below it, in a cut: `.cut(on: .bottom) { Hole.nutTrap(.m3) }`.
+    /// A corner points along x; turn it with `.rotated(30)`.
+    public static func nutTrap(_ size: Metric, style: HexNut.Style = .regular, gap: Double = 0.15) -> HoleProfile {
+        nutTrap(size, depth: 0, style: style, gap: gap).profile()
+    }
+
+    private func profile(longest: Double? = nil) -> HoleProfile {
+        switch kind {
+        case .plain(let d): HoleProfile(d: d, longest: longest)
+        case .drilled(let d, let tip): HoleProfile(d: d, tip: tip)
+        case .counterbore(let d, let bore, let deep): HoleProfile(d: d, opening: .bore(diameter: bore, depth: deep))
+        case .countersink(let d, let top): HoleProfile(d: d, opening: .cone(diameter: top))
+        case .nutTrap(let d, let flats, let pocket): HoleProfile(d: d, opening: .hex(acrossFlats: flats, depth: pocket))
+        }
+    }
+}
+
+extension Countersink {
+    /// For a countersunk screw, in a cut on any side: a clearance hole with a 90° cone, so an ISO 10642 head ends flush with
+    /// the surface. `gap` is the room around the cone, per side, for a printed part.
+    ///
+    /// ```swift
+    /// Box(40, 20, 6).cut(on: .bottom, from: .top) { Countersink(.m3).at(y: -5) }
+    /// ```
+    public init(_ size: Metric, fit: Metric.Fit = .normal, gap: Double = 0.2) {
+        let head = CountersunkScrew.head(size)?.diameter ?? size.diameter * 2.24  // ISO 10642's proportion below M3
+        self.init(d: size.clearance(fit), head: head + 2 * gap)
     }
 }
 
