@@ -65,6 +65,18 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         #expect(USBC.cutout(clearance: 0).length == 8.94 && USBC.cutout(clearance: 0).width == 3.26)
     }
 
+    @Test func batteriesServosAndStandoffsFollowTheirDatasheets() throws {
+        // IEC 60086-2: LR6 is 14.5 x 50.5 at most, LR20 34.2 x 61.5
+        #expect(Battery.Size.aa.dimensions == (14.5, 50.5) && Battery.Size.d.dimensions == (34.2, 61.5))
+        #expect(Battery.Size.cr2032.dimensions == (20, 3.2) && Battery.Size.b18650.dimensions == (18.55, 65.25))
+        #expect(try #require(Battery.Size.aaa.button) == (3.8, 0.8) && Battery.Size.b18650.button == nil)
+        // Hitec's drawing: 34.2 and 14.2 mm from the shaft to the holes, 10 between the two of a tab
+        let holes = Servo(.hs422).screws
+        #expect(holes.count == 4 && near(holes[0].y, -14.2) && near(holes[3].y, 34.2) && near(holes[1].x - holes[0].x, 10))
+        #expect(Servo(.mg90s).screws.count == 2 && Servo(.mg90s).screw == .m2 && Servo(.mg996r).screw == .m4)
+        #expect(try #require(Standoff.sizes(.m3)) == (5.5, 10) && Standoff.sizes(.m6) == nil)
+    }
+
     // MARK: - Solids, against the tables
 
     @Test func socketHeadScrewIsAsLongAndWideAsTheStandard() throws {
@@ -213,6 +225,61 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         let block = Box(30, 30, 10).subtracting { bearing.seat(through: 3).offset(z: 10) }
         #expect(block.build().issues.isEmpty)
         #expect(near(bearing.offset(z: 3).overlap(with: block), 0, 0.05))
+    }
+
+    @Test func batteriesStandInTheirSeats() throws {
+        for size in Battery.Size.allCases {
+            let battery = Battery(size), built = battery.build()
+            let box = try #require(battery.size)
+            #expect(built.issues.isEmpty && near(box.x, battery.diameter) && near(box.z, battery.height), "\(size)")
+            let side = battery.diameter + 6, high = battery.height + 4
+            let block = Box(side, side, high).subtracting { battery.seat().offset(z: high) }
+            #expect(block.build().issues.isEmpty, "\(size)")
+            #expect(near(battery.offset(z: 4).overlap(with: block), 0, 0.05), "\(size)")
+            #expect(near(block.volume, side * side * high - Double.pi / 4 * pow(battery.diameter + 0.5, 2) * battery.height, 1), "\(size)")
+        }
+        #expect(near(Battery(.aa).seat(depth: 60).size?.z, 61))
+    }
+
+    @Test func servosGoThroughTheirOpenings() throws {
+        for size in Servo.Size.allCases {
+            let servo = Servo(size), d = size.dimensions
+            let box = try #require(servo.size)
+            #expect(servo.build().issues.isEmpty, "\(size)")
+            #expect(near(box.x, d.width) && near(box.y, d.tabs) && near(box.z, d.shaft), "\(size)")
+            let plate = Box(60, 90, 4)
+                .cut(on: .top) { servo.cutout() }
+                .hole(servo.screw.tapDrill, on: .top, at: servo.screws)
+            #expect(plate.build().issues.isEmpty, "\(size)")
+            // the opening and every hole are cut, clear of each other
+            let opening = (d.width + 0.4) * (d.length + 0.4), hole = Double.pi / 4 * pow(servo.screw.tapDrill, 2)
+            #expect(near(plate.volume, 4 * (60 * 90 - opening - Double(servo.screws.count) * hole), 0.1), "\(size)")
+            // its tabs on the plate, or against it from below
+            #expect(near(servo.offset(z: 4).overlap(with: plate), 0, 0.05), "\(size)")
+            #expect(near(servo.offset(z: 4).gap(to: plate), 0, 0.05), "\(size)")
+            #expect(near(servo.offset(z: -servo.tabThickness).overlap(with: plate), 0, 0.05), "\(size)")
+            // the screws go through the tabs' holes
+            let screws = SocketHeadScrew(servo.screw, length: 6).at(servo.screws).offset(z: servo.tabThickness)
+            #expect(near(screws.overlap(with: servo), 0, 0.05), "\(size)")
+        }
+        let servo = Servo(.mg90s)
+        #expect(near(servo.horn.size?.y, 3.5 + 16.5 + 1.9) && near(servo.horn.size?.z, 4))
+        #expect(near(servo.horn.offset(z: servo.bodyTop).overlap(with: servo), 0, 0.05))
+        #expect(Servo(.mg996r).horn.build().issues.contains { $0.contains("MG996R") })
+    }
+
+    @Test func standoffsTakeTheirScrews() throws {
+        let hexagon = 3.0.squareRoot() / 2 * 5.5 * 5.5, bore = Double.pi / 4 * 9
+        let size = try #require(Standoff(.m3, height: 20).size)
+        #expect(near(size.y, 5.5) && near(size.z, 20))
+        #expect(near(Standoff(.m3, height: 20).volume, (hexagon - bore) * 20, 0.1))  // threaded all the way
+        #expect(near(Standoff(.m3, height: 30).volume, hexagon * 30 - bore * 20, 0.1))  // 10 mm from each end
+        let stud = Standoff(.m3, height: 20, stud: 6)
+        #expect(stud.build().issues.isEmpty && near(stud.size?.z, 26))
+        #expect(near(stud.volume, hexagon * 20 - bore * 10 + bore * 6, 0.1))
+        #expect(near(Standoff(.m3, height: 6, stud: 6).volume, hexagon * 6 - bore * 4.5 + bore * 6, 0.1))
+        #expect(near(SocketHeadScrew(.m3, length: 8).offset(z: 20).overlap(with: stud), 0, 0.05))
+        #expect(Standoff(.m8, height: 20).build().issues.contains { $0.contains("M5") })
     }
 
     @Test func extrusionHasTheStandardEnvelopeAndSlots() throws {
