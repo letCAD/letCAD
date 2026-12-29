@@ -183,6 +183,54 @@ extension Countersink {
     }
 }
 
+// MARK: - Holes for screws
+
+/// The head of the screw a hole is for.
+public enum ScrewHead: Sendable {
+    /// A cone at the surface, for the head of a `CountersunkScrew` to end flush with it.
+    case countersunk
+    /// A bore for the head of a `SocketHeadScrew`.
+    case socket
+    /// A bore for the head of a `ButtonHeadScrew`.
+    case button
+}
+
+extension Solid {
+    /// A hole a screw passes through, on any side, with room for its head when it is given:
+    ///
+    /// ```swift
+    /// Box(60, 40, 10)
+    ///     .hole(.m3, on: .top)                            // in the middle
+    ///     .hole(.m3, on: .top, at: (20, 0), head: .countersunk)
+    /// ```
+    ///
+    /// `at`, `depth` and `tip` are those of `hole` with a diameter. The depth is from the surface, the head included, and the
+    /// room for the head is always whole. For a thread, use `.hole(Metric.m3.tapDrill, on: .top)`.
+    public func hole(_ size: Metric, on side: Side, from origin: Origin = .center, at points: (Double, Double)...,
+                      head: ScrewHead? = nil, fit: Metric.Fit = .normal, depth: Depth = .wall, tip: Double? = nil,
+                      file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        hole(Hole.passing(size, head, fit).pointed(tip), on: side, from: origin, at: .places(points), depth: depth, file: file, line: line, column: column)
+    }
+
+    /// The same screw hole at each point: `.hole(.m3, on: .top, at: .corners(50, 30))`.
+    public func hole(_ size: Metric, on side: Side, from origin: Origin = .center, at points: [SIMD2<Double>],
+                      head: ScrewHead? = nil, fit: Metric.Fit = .normal, depth: Depth = .wall, tip: Double? = nil,
+                      file: String = #fileID, line: Int = #line, column: Int = #column) -> Modified {
+        hole(Hole.passing(size, head, fit).pointed(tip), on: side, from: origin, at: points, depth: depth, file: file, line: line, column: column)
+    }
+}
+
+extension Hole {
+    fileprivate static func passing(_ size: Metric, _ head: ScrewHead?, _ fit: Metric.Fit) -> HoleProfile {
+        switch head {
+        case nil: clearance(size, fit: fit)
+        case .countersunk: countersink(size, fit: fit)
+        case .socket: counterbore(size, head: .socket, fit: fit)
+        case .button: counterbore(size, head: .button, fit: fit)
+        }
+    }
+}
+
 // MARK: - Placing copies
 
 extension Solid {
@@ -195,45 +243,37 @@ extension Solid {
     }
 }
 
-/// Points to place copies at.
+/// Points to place copies at. After `at:` they can be written without it: `at: .corners(50, 30)`.
 public enum Pattern {
     /// The four corners of a rectangle centred on the origin, measured between the points.
-    public static func corners(_ width: Double, _ depth: Double) -> [SIMD2<Double>] {
-        [[-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
-    }
+    public static func corners(_ width: Double, _ depth: Double) -> [SIMD2<Double>] { .corners(width, depth) }
 
     /// Evenly round a circle, the first on +X.
     public static func circle(_ count: Int, d diameter: Double, startingAt degrees: Double = 0) -> [SIMD2<Double>] {
-        (0..<max(count, 0)).map { i in
-            let a = (degrees + 360 * Double(i) / Double(count)) * .pi / 180
-            return SIMD2(diameter / 2 * cos(a), diameter / 2 * sin(a))
-        }
+        .circle(count, d: diameter, startingAt: degrees)
     }
 
     /// For a `let count = 6`, which is a Double.
     @_disfavoredOverload public static func circle(_ count: Double, d diameter: Double, startingAt degrees: Double = 0) -> [SIMD2<Double>] {
-        circle(Int(count.rounded()), d: diameter, startingAt: degrees)
+        .circle(count, d: diameter, startingAt: degrees)
     }
 
     /// `count` points in a line along X, or `along: .y`, `spacing` apart, centred on the origin.
     public static func row(_ count: Int, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
-        (0..<max(count, 0)).map {
-            let d = (Double($0) - Double(count - 1) / 2) * spacing
-            return axis == .y ? SIMD2(0, d) : SIMD2(d, 0)
-        }
+        .row(count, spacing: spacing, along: axis)
     }
 
     @_disfavoredOverload public static func row(_ count: Double, spacing: Double, along axis: Axis = .x) -> [SIMD2<Double>] {
-        row(Int(count.rounded()), spacing: spacing, along: axis)
+        .row(count, spacing: spacing, along: axis)
     }
 
     /// `columns` along X by `rows` along Y, `spacing` apart both ways, centred on the origin:
     /// `Cylinder(d: 5, h: 2).at(Pattern.grid(4, 2, spacing: 8))`. The points go row by row, the front one first.
     public static func grid(_ columns: Int, _ rows: Int, spacing: Double) -> [SIMD2<Double>] {
-        row(rows, spacing: spacing, along: .y).flatMap { y in row(columns, spacing: spacing).map { $0 + y } }
+        .grid(columns, rows, spacing: spacing)
     }
 
     @_disfavoredOverload public static func grid(_ columns: Double, _ rows: Double, spacing: Double) -> [SIMD2<Double>] {
-        grid(Int(columns.rounded()), Int(rows.rounded()), spacing: spacing)
+        .grid(columns, rows, spacing: spacing)
     }
 }

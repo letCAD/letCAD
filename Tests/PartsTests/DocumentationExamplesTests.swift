@@ -5,6 +5,23 @@ import Testing
 // The examples in Sources/LetCAD/LetCAD.docc and Sources/Parts/Parts.docc, as they are written there.
 // If one of these fails, update the matching page too.
 
+// a model with holes of its own sizes, and points from a property
+private struct WallPlate: Solid {
+    var width = 60       // 40...100
+    var depth = 40       // 30...80
+    var thickness = 6    // 4...10
+    var cable = 12       // 5...20
+
+    var corners: [SIMD2<Double>] { Pattern.corners(width - 14, depth - 14) }
+
+    var body: some Solid {
+        Box(width, depth, thickness)
+            .fillet(4, edges: .vertical)
+            .hole(cable, on: .top)
+            .hole(.m3, on: .top, at: corners, head: .countersunk)
+    }
+}
+
 // MARK: - Round a Cube, and the landing page
 
 private struct Cube: Solid {
@@ -257,6 +274,16 @@ private enum Examples {
             .cut(on: .back, from: .bottom, start: 3, depth: 4) {
                 Rectangle(8, 14).at(y: 7)
             }),
+        ("sides-hole", Box(60, 40, 10)
+            .hole(8, on: .top)
+            .hole(3, on: .front, at: (-20, 0), (20, 0), depth: 12)
+            .hole(3.4, on: .top, at: .corners(50, 30))),
+        ("sides-hole-screws", Box(60, 40, 10)
+            .hole(.m3, on: .top, at: .corners(50, 30), head: .countersunk)),
+        ("parts-hole", Box(60, 40, 10)
+            .hole(.m3, on: .top, at: .corners(50, 30), head: .socket)
+            .hole(.m4, on: .front)),
+        ("wall-plate", WallPlate()),
         ("sides-countersink", Box(40, 20, 6)
             .cut(on: .bottom, from: .top) { Countersink(.m3).at(y: -5) }),
         ("sides-holes", Box(40, 20, 8)
@@ -332,7 +359,7 @@ private enum Examples {
         ("sphere-in-box", SphereInBox()),
         ("cap", Cylinder(d: 30, h: 5).color("#e8994a").part("cap")),
         ("parts-plate", Plate()),
-        ("parts-drilled", Box(20, 20, 20)
+        ("parts-holeed", Box(20, 20, 20)
             .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }),
         ("bracket", Bracket()),
         ("raw-shape", Box(20).subtracting {
