@@ -311,6 +311,10 @@ private enum Examples {
         ("sketch-arch", Arch(17, h: 10)
             .subtracting { Circle(d: 5).at(y: 10) }
             .extruded(h: 20)),
+        ("sketch-gears", GearPair()),
+        ("sketch-gear-ring", Circle(d: 82)
+            .subtracting { Gear(teeth: 72, module: 1, inside: true) }
+            .extruded(h: 10)),
         ("sketch-plate", Rectangle(60, 40)
             .fillet(6)
             .subtracting {
@@ -422,6 +426,16 @@ private struct PlannedCup: Solid {
 private struct PlannedLid: Solid {
     let radius: Double
     var body: some Solid { Cylinder(r: radius, h: 3) }
+}
+
+private struct GearPair: Solid {
+    var body: some Solid {
+        let small = Gear(teeth: 18, module: 2), large = Gear(teeth: 36, module: 2)
+
+        small.extruded(h: 8)
+        large.rotated(180 + 360 / 36 / 2).extruded(h: 8)
+            .offset(x: small.distance(to: large))
+    }
 }
 
 private struct CupWithLid: Assembly {

@@ -44,6 +44,28 @@ Outline.regular(6, acrossFlats: 40)
 
 `scale: 0.5` makes the top half the size of the bottom.
 
+### Gears
+
+``Gear`` draws the teeth, from their number and the `module`, which is their size. Two gears with the same module run together
+when their middles are `distance(to:)` apart and a tooth of one points at a gap of the other:
+
+```swift
+let small = Gear(teeth: 18, module: 2), large = Gear(teeth: 36, module: 2)
+
+small.extruded(h: 8)
+large.rotated(180 + 360 / 36 / 2).extruded(h: 8)
+    .offset(x: small.distance(to: large))
+```
+
+`play` makes each tooth thinner, so printed gears turn: it is 0.1 mm unless you say otherwise. `helix: 20` slants the teeth,
+and the other gear then needs -20. A ring around a gear has a hole in the shape of one, with `inside: true`:
+
+```swift
+Circle(d: 82)
+    .subtracting { Gear(teeth: 72, module: 1, inside: true) }
+    .extruded(h: 10)
+```
+
 ### Your own outline
 
 ``Outline`` goes from point to point, and closes itself:
