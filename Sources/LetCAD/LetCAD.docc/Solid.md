@@ -34,7 +34,8 @@
 - ``fillet(_:edges:file:line:)``
 - ``fillet(_:file:line:)``
 - ``fillet(firstOf:file:line:)``
-- ``fillet(from:to:edges:file:line:)``
+- ``fillet(from:through:to:toward:edges:file:line:column:)``
+- ``fillet(_:toward:edges:file:line:column:)``
 - ``chamfer(_:edges:file:line:)``
 - ``tagged(_:)``
 
