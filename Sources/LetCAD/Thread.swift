@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 extension Solid {
     /// A right-handed screw thread with 45 degree flanks, joined to a round core standing around the Z axis.

@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 import Testing
 @testable import LetCAD
 
@@ -212,14 +212,14 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         let built = Group {
             Box(10).part("base")
             Cylinder(d: 5, h: 20).ghost("pin")
-            Shape.box(origin: SIMD3(20, 0, 0), width: 1, height: 1, depth: 1)  // a raw OCCTSwift shape
+            Shape.box(origin: SIMD3(20, 0, 0), width: 1, height: 1, depth: 1)  // a raw shape of the Kernel
         }.build()
         #expect(built.parts.map(\.name) == ["body", "base", "pin"])
         #expect(built.printed.map(\.name) == ["body", "base"])
         #expect(built.ghosts.map(\.name) == ["pin"])
     }
 
-    // this file imports OCCTSwift too, whose `Color` it is
+    // this file imports the Kernel too, whose `Color` it is
     private struct Lid: Solid {
         var color: Color = "#e8994a"
         var body: some Solid { Box(10).adding { Knob().offset(z: 10) } }
@@ -306,7 +306,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(wrong.issues.contains { $0.contains("LetCADTests.swift") && $0.contains("#rrggbb") })
     }
 
-    private typealias Material = LetCAD.Material  // OCCTSwift has one too, for how a shape looks
+    private typealias Material = LetCAD.Material
     private struct Shell: Solid {
         let material = Material.petg
         var body: some Solid {
@@ -343,7 +343,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
 
     @Test func aColorIsWrittenAsHex() {
         #expect(("#E8994a" as Color).rgb == 0xe8994a)
-        #expect(Color.red.rgb == 0xff0000)  // OCCTSwift's names work too
+        #expect(Color.red.rgb == 0xff0000)  // the Kernel's names work too
         #expect(Color.automatic.rgb == nil)
         for wrong in ["e8994a", "#e899", "#+e8994", "blue", ""] { #expect(Color(stringLiteral: wrong).rgb == nil) }
         let built = Lid(color: "blue").part("lid").build()
@@ -958,7 +958,7 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         // a blind hole from z = 5, standing out of the top: its rim at the top, its floor's edge at 5
         let made = render(Box(20, 20, 10).subtracting { Cylinder(d: 6, h: 6).offset(z: 5).tagged("hole") }.offset(x: 30))
         let shape = try #require(made.solids.first)
-        func edges(_ s: Edges) -> [OCCTSwift.Edge] { s.select(in: shape, before: made.before, tags: made.tags) }
+        func edges(_ s: Edges) -> [Kernel.Edge] { s.select(in: shape, before: made.before, tags: made.tags) }
         #expect(edges(.of("hole")).count == 2)  // the two circles, not the seam down the side
         #expect(edges(.of("hole").and(.circles)).count == 2)
         let rim = edges(.of("hole").and(.circles).at(.top)), floor = edges(.of("hole").at(.bottom))

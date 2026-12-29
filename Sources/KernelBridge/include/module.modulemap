@@ -1,0 +1,5 @@
+// written here, as letCAD Studio compiles a model with Swift alone and has to name it
+module KernelBridge {
+    header "KernelBridge.h"
+    export *
+}

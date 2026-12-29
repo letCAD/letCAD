@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 /// A solid changed by a modifier. Each modifier wraps the one before, in the order they're written.
 public struct Modified: Solid, Primitive {
@@ -87,7 +87,7 @@ extension Solid {
     /// ```
     public func adding(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
-        return Modified(self, { base in boolean(base, tool, "Adding") { $0 + $1 } },
+        return Modified(self, { base in boolean(base, tool, "Adding", .join) },
                         preview: { base in sketchBoolean(base, tool) { .union([$0, $1]) } })
     }
 
@@ -98,22 +98,22 @@ extension Solid {
     /// ```
     public func subtracting(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
-        return Modified(self, { base in
-            boolean(base, tool, "Subtracting", mustShrink: true) { $0 - $1 }
-        }, preview: { base in sketchBoolean(base, tool) { .subtract($0, $1) } })
+        return Modified(self, { base in boolean(base, tool, "Subtracting", .cut) },
+                        preview: { base in sketchBoolean(base, tool) { .subtract($0, $1) } })
     }
 
     /// Only what both have.
     public func intersecting(@SolidBuilder _ other: () -> Group) -> Modified {
         let tool = other()
-        return Modified(self, { base in boolean(base, tool, "Intersecting") { $0 & $1 } },
+        return Modified(self, { base in boolean(base, tool, "Intersecting", .common) },
                         preview: { base in sketchBoolean(base, tool) { .intersect($0, $1) } })
     }
 }
 
+enum Combining { case join, cut, common }
+
 // named parts inside the tool are left out: a tool is only used for its shape
-func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bool = false,
-             _ operation: (Shape, Shape) -> Shape?) -> Rendered {
+func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, _ how: Combining) -> Rendered {
     var result = base
     var other = render(tool)
     result.issues += other.issues
@@ -124,12 +124,21 @@ func boolean(_ base: Rendered, _ tool: any Solid, _ step: String, mustShrink: Bo
         result.issues.append("\(step): there is nothing to do it to")
         return result
     }
-    guard let done = operation(shape, other) else {
+    let done: Shape?
+    var missed = false
+    switch how {
+    case .join: done = shape + other
+    case .common: done = shape & other
+    case .cut:
+        let cut = shape.cut(by: other)
+        (done, missed) = (cut?.shape, cut?.missed ?? false)
+    }
+    guard let done else {
         result.issues.append("\(step) failed, the solid is shown without it")
         return result
     }
     // OpenCascade can report success after a cut that did nothing, which is nearly always a mistake
-    if mustShrink, let before = shape.volume, let after = done.volume, after > before - 1e-3 {
+    if missed {
         result.issues.append("\(step) removed nothing: the tool doesn't reach the solid")
     }
     result.solids = [done]
@@ -216,7 +225,7 @@ extension Solid {
                  preview: { sketchNamed($0, name ?? $0.owner.map(partName) ?? "ghost", ghost: true, color: color) })
     }
 
-    /// Any OCCTSwift operation the DSL doesn't have; a nil answer leaves the solid as it was, with a warning.
+    /// Any operation of the Kernel the DSL doesn't have; a nil answer leaves the solid as it was, with a warning.
     public func applying(_ step: String = "A custom step", _ change: @escaping (Shape) -> Shape?) -> Modified {
         Modified(self, { input in
             var r = input

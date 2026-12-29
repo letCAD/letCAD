@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 /// A STEP, IGES or STL file used as a solid: a bought board, a motor, a scan to fit around. A relative path is from the
 /// folder of the Swift file that names it, so the model finds it wherever it is built.

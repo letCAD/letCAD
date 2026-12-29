@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 /// A round wire through points, with soft corners: `Cable(through: [[0, 0, 0], [20, 0, 0], [20, 0, 15]], d: 1.7)`.
 public struct Cable: Solid, Primitive {

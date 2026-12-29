@@ -1,5 +1,5 @@
 import Parts
-import OCCTSwift
+import Kernel
 import Testing
 
 // The examples in Sources/LetCAD/LetCAD.docc and Sources/Parts/Parts.docc, as they are written there.

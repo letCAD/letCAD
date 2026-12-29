@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 /// A click on the model in the viewer, turned into an edge rule to write in the code.
 ///

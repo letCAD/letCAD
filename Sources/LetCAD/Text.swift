@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 #if canImport(CoreText)
 import CoreText
 #endif

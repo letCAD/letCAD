@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 import Testing
 @testable import LetCAD
 

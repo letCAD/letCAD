@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 // Sizes are labelled: `d:` is a diameter and `r:` a radius, `Cylinder(d: 34, h: 59)`.
 

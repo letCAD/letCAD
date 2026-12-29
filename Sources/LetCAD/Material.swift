@@ -11,8 +11,6 @@
 ///
 /// The ready ones have round, typical figures for a solid part. A printed one is weaker across its layers, and one
 /// with infill gives more.
-///
-/// OCCTSwift has a `Material` too, for how a shape looks: in a file that imports both, write `LetCAD.Material.petg`.
 public struct Material: Sendable, Equatable {
     public let name: String
     /// How little it gives: Young's modulus, in MPa (N/mm²).

@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 /// X goes right, Y to the back, and Z up.
 public enum Axis: Sendable {

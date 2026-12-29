@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 /// How thick a solid's walls are, to check a minimum wall for printing or moulding.
 ///

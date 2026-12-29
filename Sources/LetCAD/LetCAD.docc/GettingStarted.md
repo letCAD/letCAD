@@ -50,13 +50,13 @@ beside its code, with a slider for the rounding.
 
 ### Save it as a file
 
-Studio exports STEP and STL. From your own code, `shape` gives the solid as an OCCTSwift `Shape`,
-which OCCTSwift can write:
+Studio exports STEP and STL. From your own code, `shape` gives the solid as a `Shape`, which the
+`Kernel` product of the package can write:
 
 ```swift
 import Foundation
 import LetCAD
-import OCCTSwift
+import Kernel
 
 func export() throws {
     guard let shape = Cube().shape else { return }

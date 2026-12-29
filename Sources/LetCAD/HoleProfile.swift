@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 /// A round hole for a cut, that can be wider at the surface or pointed at the bottom: a counterbore, a nut trap, a drilled
 /// hole. With `import Parts`, every kind of `Hole` makes one when it is written without its depth:

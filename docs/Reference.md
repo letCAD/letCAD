@@ -49,7 +49,7 @@ Everything is in mm, Z is up, and the front is the side facing -Y. Back to the [
 - **Materials**: `let material = Material.petg` in a struct, or `.material(.petg)` on a solid, says what a part is made of, for letCAD Studio's tests of how far parts bend; the shape stays the same. Ready ones: `.pla`, `.petg`, `.abs`, `.asa`, `.nylonPA12`, `.polycarbonate`, `.aluminium6061` and `.stainlessSteel304`; `.custom(stiffness: 2000)`, in MPa, is one of your own.
 - **Measuring**: `solid.volume`, `solid.size`, `a.gap(to: b)`, `a.overlap(with: b)`, `solid.walls(thinnerThan: 1.2)`, where the walls are thinner than that and how thin the thinnest is, and on a build `built.volume(of: "cup")`, `built.size(of:)`, `built.gap("cap", "battery")`, `built.clashes()`, every pair of parts that overlap, and `built.fits(within: 0.2)`, every pair that overlaps, touches or is nearer than 0.2 mm.
 - **Geometry doesn't throw.** A step OpenCascade refuses is left out and reported in `issues`; a rounding that is too big is tried smaller first. letCAD Studio shows them.
-- **Both ways to OCCTSwift**: a raw `Shape` goes anywhere a solid does, `.applying { $0.something() }` runs any OCCTSwift operation, and `solid.shape` or `solid.build()` gives plain `Shape`s back.
+- **Both ways to the Kernel**: with `import Kernel`, a raw `Shape` goes anywhere a solid does, `.applying { $0.something() }` runs any of its operations, and `solid.shape` or `solid.build()` gives plain `Shape`s back.
 
 `build()` gives the parts of an assembly by name, as plain `Shape`s, for tests and tools of your own. letCAD Studio does it for you:
 
