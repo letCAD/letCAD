@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 /// Which edges an operation takes, chosen by a rule rather than a number, so the choice stays right
 /// when sizes change. Rules combine like build123d's and CadQuery's selectors:
@@ -206,7 +206,7 @@ public struct Edges: Sendable, ExpressibleByArrayLiteral {
     }
 
     // the edges of the shape this selector takes; `before` is the solid before the last boolean, for `.new`
-    func select(in shape: Shape, before: Shape? = nil, tags: [Tag] = []) -> [OCCTSwift.Edge] {
+    func select(in shape: Shape, before: Shape? = nil, tags: [Tag] = []) -> [Kernel.Edge] {
         let taken = choose(Edges.seen(in: shape, before: before, tags: tags))
         return zip(shape.edges(), taken).filter { $0.1 }.map { $0.0 }
     }
@@ -222,9 +222,9 @@ struct Tag {
 final class Tags: @unchecked Sendable {
     let shapes: [String: [Shape]]
     private let solid: Shape
-    private let edges: [OCCTSwift.Edge]
+    private let edges: [Kernel.Edge]
 
-    init(_ tags: [Tag], _ solid: Shape, _ edges: [OCCTSwift.Edge]) {
+    init(_ tags: [Tag], _ solid: Shape, _ edges: [Kernel.Edge]) {
         shapes = Dictionary(grouping: tags, by: \.name).mapValues { $0.map(\.shape) }
         (self.solid, self.edges) = (solid, edges)
     }
@@ -261,7 +261,7 @@ extension Solid {
 // The edges of a solid before a boolean. An edge of the result is old when it lies along one of them:
 // a cut shortens edges, it doesn't make them new
 private struct OldEdges {
-    let edges: [(edge: OCCTSwift.Edge, min: SIMD3<Double>, max: SIMD3<Double>)]
+    let edges: [(edge: Kernel.Edge, min: SIMD3<Double>, max: SIMD3<Double>)]
 
     init(_ shape: Shape) {
         edges = shape.edges().compactMap { e in e.bounds.map { (e, $0.min, $0.max) } }
@@ -544,8 +544,10 @@ struct RadiusLaw {
     }
 
     // the radii for each edge, at places from its start to its end; nil when all the edges go straight across `side`
-    func along(_ edges: [OCCTSwift.Edge], of shape: Shape, toward side: Side?) -> [(edge: OCCTSwift.Edge, points: [Point])]? {
-        let runs = RadiusLaw.runs(edges, of: shape)
+    func along(_ edges: [Kernel.Edge], of shape: Shape, toward side: Side?) -> [(edge: Kernel.Edge, points: [Point])]? {
+        // OpenCascade measures along edges that run into each other the same way, which is backwards for some
+        var runs = shape.filletEdges(edges)
+        if runs.isEmpty { runs = edges.map { ($0, false) } }  // none it can round: it says so later
         guard let side else {
             let chosen = Set(edges.map(\.index))
             return runs.filter { chosen.contains($0.edge.index) }.map { edge, backwards in
@@ -567,22 +569,6 @@ struct RadiusLaw {
             guard let first = places.first, let last = places.last else { return (edge, sampled(from: 0, to: 1)) }
             if edge.curveType == .line { return (edge, sampled(from: first, to: last)) }
             return (edge, places.enumerated().map { (Double($0.offset) / Double(places.count - 1), radius(at: $0.element)) })
-        }
-    }
-
-    // OpenCascade rounds edges that run smoothly into each other as one, with the ones between that weren't chosen, and
-    // measures along all of them the same way, which is backwards for some
-    private static func runs(_ edges: [OCCTSwift.Edge], of shape: Shape) -> [(edge: OCCTSwift.Edge, backwards: Bool)] {
-        guard let builder = FilletBuilder(shape: shape) else { return edges.map { ($0, false) } }
-        for edge in edges { builder.addEdge(edge, radius: 1) }
-        let all = Dictionary(grouping: shape.edges()) { builder.contour(for: $0) }
-        guard builder.contourCount > 0 else { return edges.map { ($0, false) } }  // none it can round: it says so later
-        return (0..<builder.contourCount).flatMap { i in
-            (0..<builder.edgeCount(contour: i + 1)).compactMap { j -> (edge: OCCTSwift.Edge, backwards: Bool)? in
-                guard let piece = builder.edge(contour: i + 1, index: j + 1), let points = piece.edges().first?.points(count: 5),
-                      let edge = all[i + 1]?.first(where: { zip($0.points(count: 5), points).allSatisfy { length($0 - $1) < 1e-6 } }) else { return nil }
-                return (edge, piece.orientation == .reversed)
-            }
         }
     }
 

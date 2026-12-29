@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 // Measuring, without leaving the DSL: sizes and volumes for `info`, gaps and clashes for checks.
 //

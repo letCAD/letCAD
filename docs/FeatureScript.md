@@ -198,6 +198,6 @@ export const keyCover = defineFeature(function(context is Context, id is Id, def
 - **Checks.** A failed check stops the script with an error on the size at fault. In letCAD the message is one of the assembly's `notes` and the `if` leaves the part out. The size at fault isn't marked, and it is a note, not an error: Studio's `c2c build` prints it and still exits with 0.
 - **Where they run.** The script is a feature in Onshape, beside others in the same document. The letCAD version is a Swift package that builds on a Mac or Linux, with or without Studio.
 
-[`FeatureScriptTests`](../Tests/PartsTests/FeatureScriptTests.swift) checks the letCAD solid against the script's operations repeated one by one with OCCTSwift. The script itself has not been compared from Onshape.
+[`FeatureScriptTests`](../Tests/PartsTests/FeatureScriptTests.swift) checks the letCAD solid against the script's operations repeated one by one with the Kernel alone. The script itself has not been compared from Onshape.
 
 Studio's [key cover example](https://github.com/letCAD/Studio/tree/main/Examples/key-cover) is the finished part, with other sizes. It adds 0.4 mm roundings and a 0.6 mm chamfer under the lid, which neither version here has.

@@ -56,7 +56,7 @@ letCAD itself needs only Swift: see <doc:CheckingAModel> to build and test a mod
 ### Making a Model
 
 - <doc:PuttingPartsTogether>
-- <doc:UsingOCCTSwift>
+- <doc:UsingTheKernel>
 
 ### Solids
 

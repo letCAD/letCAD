@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // The instant preview: the same tree of solids, described as signed distance functions instead of being
 // made by OpenCascade. It needs no geometry kernel, so it is ready in a millisecond, and the viewer draws
@@ -7,7 +7,7 @@ import OCCTSwift
 //
 // Boxes, cylinders, cones, spheres, placing, booleans and rounding the edges of a box or a cylinder are
 // shown as they will be made. Hollowing is close but not exact on shapes that aren't a single block, and
-// what can't be read (a custom edge rule, a raw OCCTSwift shape, `applying`) is listed in `issues`.
+// what can't be read (a custom edge rule, a raw shape, `applying`) is listed in `issues`.
 
 extension Solid {
     /// The preview as JSON, for the viewer.
@@ -382,7 +382,7 @@ struct Rigid {
 
     static func translation(_ v: SIMD3<Double>) -> Rigid { Rigid(t: v) }
 
-    // counterclockwise looking down the axis, as OCCTSwift's `rotated(axis:angle:)`
+    // counterclockwise looking down the axis, as `Shape.rotated(axis:angle:)`
     static func rotation(_ axis: SIMD3<Double>, _ angle: Double) -> Rigid {
         let k = axis / length(axis)
         let (c, s) = (cos(angle), sin(angle))

@@ -248,8 +248,8 @@ Add the product `LetCAD`, or `Parts` for the standard parts too. The first build
 letCAD stands on two open-source projects:
 
 - **Open CASCADE Technology**, the geometry kernel: [website](https://occt3d.com), [repository](https://github.com/Open-Cascade-SAS/OCCT).
-- **OCCTSwift** by SecondMouseAU, which brings it to Swift: [website](https://secondmouseau.github.io/OCCTSwift/), [repository](https://github.com/SecondMouseAU/OCCTSwift). letCAD uses a [frozen copy](https://github.com/letCAD/OCCTSwift) of it.
+- **OCCTSwift** by SecondMouseAU, which brings it to Swift: [website](https://secondmouseau.github.io/OCCTSwift/), [repository](https://github.com/SecondMouseAU/OCCTSwift). letCAD was first built on it, and its own `Kernel` keeps the names OCCTSwift gave these operations. The Open CASCADE that letCAD downloads is built with its scripts, in our [frozen copy](https://github.com/letCAD/OCCTSwift).
 
 ## Licence
 
-letCAD is MIT. OCCTSwift and Open CASCADE are LGPL 2.1 with an exception.
+letCAD is MIT. Open CASCADE, which it downloads and links, is LGPL 2.1 with an exception.

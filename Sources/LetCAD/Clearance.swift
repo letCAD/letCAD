@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 /// How close two parts come: in the same place, touching, or nearer than a gap you want kept.
 ///

@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // MARK: - Standing a sketch up
 
@@ -89,7 +89,7 @@ func twisted(_ face: Shape, height: Double, degrees: Double, scale: Double) -> S
     }
 
     if scale == 1 {
-        // straight up, held to a helix that turns it. Drawn here, as OCCTSwift's own helix turns the same way whatever it is asked
+        // straight up, held to a helix that turns it. The helix is drawn here, as it can turn either way
         let count = max(Int(abs(degrees) / 7.5), 8)
         let turn = (0...count).map { i -> SIMD3<Double> in
             let t = Double(i) / Double(count), a = degrees * t * .pi / 180

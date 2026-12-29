@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 /// Something with a shape, described the way SwiftUI describes a view: a struct whose `body` is made of
 /// other solids. Box, Cylinder, Stack and the rest are the building blocks; your own types combine them.
@@ -99,7 +99,7 @@ public struct Group: Solid, Primitive {
 
 // MARK: - Escape hatches, both ways
 
-// A raw OCCTSwift shape can go anywhere a solid can, for what the DSL doesn't have yet:
+// A raw shape of the Kernel can go anywhere a solid can, for what the DSL doesn't have yet:
 //
 //     Box(20).subtracting { Shape.cylinder(radius: 3, height: 30) }
 extension Shape: Solid, Primitive {
@@ -109,11 +109,11 @@ extension Shape: Solid, Primitive {
     // the preview can't read a raw shape, the viewer shows its mesh from the last build
     func sketch() -> Sketched {
         guard let b = tightBounds else { return Sketched(issues: ["A raw shape has no size, the preview leaves it out"]) }
-        return Sketched(solids: [.opaque(Extent(b))], issues: ["A raw OCCTSwift shape is shown from the last build"])
+        return Sketched(solids: [.opaque(Extent(b))], issues: ["A raw shape is shown from the last build"])
     }
 }
 
-// What OCCTSwift answers when it can't make a shape: nothing, with a warning
+// What the Kernel answers when it can't make a shape: nothing, with a warning
 extension Optional: Solid where Wrapped: Solid {
     public typealias Body = Never
 }
@@ -131,7 +131,7 @@ extension Optional: Primitive where Wrapped: Solid {
 }
 
 extension Solid {
-    /// Everything this solid makes, as plain OCCTSwift shapes: the parts by name, and what went wrong.
+    /// Everything this solid makes, as plain shapes: the parts by name, and what went wrong.
     /// A draft leaves out threads, the slowest step, for a quick look. `only` leaves out the solids of an assembly that
     /// make none of the parts named.
     public func build(draft: Bool = false, only: Set<String>? = nil) -> Built {
@@ -145,7 +145,7 @@ extension Solid {
         return built
     }
 
-    /// All of it as one OCCTSwift shape, named parts and ghosts included, nil when there is nothing.
+    /// All of it as one shape, named parts and ghosts included, nil when there is nothing.
     public var shape: Shape? {
         let r = LetCAD.render(self)
         return fuse(r.solids + r.parts.map(\.shape)).shape

@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // MARK: - A sketch as flat faces
 

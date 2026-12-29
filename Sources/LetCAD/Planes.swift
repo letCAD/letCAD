@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // MARK: - Planes
 
@@ -178,7 +178,7 @@ extension Solid {
             let tool = Rendered.fusing(drawn, step) { $0.solidCutter(depth: deep)?.moved(by: plane.rigid) }
             r.issues += tool.issues
             for profile in drawn { r.origins += Tracing.origins(of: profile, depth: deep, surface: 0) { $0.moved(by: plane.rigid) } }
-            if !tool.solids.isEmpty { r = boolean(r, Group(tool.solids), step, mustShrink: true) { $0 - $1 } }
+            if !tool.solids.isEmpty { r = boolean(r, Group(tool.solids), step, .cut) }
         }, preview: { r, base, plane in
             var deep = reach(r.bounds, r.wall)
             // as deep as the solid is thick: a little further, or a skin without thickness would be drawn over the hole's end
@@ -270,7 +270,7 @@ private func raise(_ base: Rendered, _ tool: some Solid, _ step: String) -> Rend
     base.issues += tool.issues
     guard !tool.solids.isEmpty else { return base }
     let before = base.fused()?.solidCount ?? 0
-    var r = boolean(base, Group(tool.solids), step) { $0 + $1 }
+    var r = boolean(base, Group(tool.solids), step, .join)
     if let after = r.solids.first?.solidCount, before > 0, after > before { r.issues.append("\(step): what is raised doesn't touch the solid everywhere") }
     return r
 }

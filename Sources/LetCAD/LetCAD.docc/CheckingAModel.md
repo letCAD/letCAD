@@ -11,7 +11,7 @@ let built = CubeInBox().build()
 
 built.printed          // the parts that are made
 built.ghosts           // the ones that are only shown
-built["cube"]?.volume  // one part, as an OCCTSwift shape
+built["cube"]?.volume  // one part, as a `Shape` of the Kernel
 built.issues           // what went wrong
 ```
 

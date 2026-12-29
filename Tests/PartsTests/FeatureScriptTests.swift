@@ -1,6 +1,6 @@
 import Foundation
 import Parts
-import OCCTSwift
+import Kernel
 import Testing
 
 // docs/FeatureScript.md: the letCAD half, as it is written there
@@ -46,7 +46,7 @@ struct KeyCover: Assembly {
     }
 }
 
-// The script's operations one by one, with OCCTSwift alone. FeatureScript runs only in Onshape, so this stands in for it
+// The script's operations one by one, with the Kernel alone. FeatureScript runs only in Onshape, so this stands in for it
 private func scripted(_ c: KeyCover) -> Shape? {
     let outerR = c.outerDiameter / 2, innerR = c.innerDiameter / 2, halfSlot = c.slotWidth / 2
     let keyringHoleR = c.keyringHoleWidth / 2

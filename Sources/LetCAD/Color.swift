@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 /// The colour a part is shown in, in letCAD Studio and in the STEP it writes for CAD. Every solid has one, `.automatic`
 /// unless its struct says otherwise:
@@ -11,11 +11,11 @@ import OCCTSwift
 /// ```
 ///
 /// Without a type that is a String, which works as well as a `Color`.
-/// It is OCCTSwift's own `Color`, so the name means the same whether a file imports LetCAD, OCCTSwift or both, and
+/// It is the Kernel's own `Color`, so the name means the same whether a file imports LetCAD, Kernel or both, and
 /// `.red`, `.gray` and `Color(red255: 232, green255: 153, blue255: 74)` work too.
-public typealias Color = OCCTSwift.Color
+public typealias Color = Kernel.Color
 
-extension Color: @retroactive ExpressibleByStringLiteral {
+extension Color: ExpressibleByStringLiteral {
     /// Left to the viewer: its layer's colour, or the usual one.
     public static var automatic: Color { .clear }
 

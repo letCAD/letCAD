@@ -25,16 +25,16 @@ jobs:
           swift --version
           echo "version=$(swift --version 2>&1 | head -1 | shasum | cut -c1-8)" >> "$GITHUB_OUTPUT"
 
-      # OCCTSwift downloads a 1.3 GB OpenCascade xcframework: keep it, and the build, between runs
+      # the OpenCascade xcframework is 1.3 GB: keep it, and the build, between runs
       - name: Cache SwiftPM builds
         uses: actions/cache@v4
         with:
           path: |
             .build
             ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.sha }}
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.resolved', 'Package.swift') }}-
+            spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.swift') }}-
             spm-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-
 
       - name: Build
@@ -62,9 +62,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ runner.arch }}-6.4-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.sha }}
+          key: spm-${{ runner.os }}-${{ runner.arch }}-6.4-${{ hashFiles('Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            spm-${{ runner.os }}-${{ runner.arch }}-6.4-${{ hashFiles('Package.resolved', 'Package.swift') }}-
+            spm-${{ runner.os }}-${{ runner.arch }}-6.4-${{ hashFiles('Package.swift') }}-
 
       - name: Build
         run: swift build --build-tests

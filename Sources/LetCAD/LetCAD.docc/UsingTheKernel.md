@@ -1,21 +1,22 @@
-# Using OCCTSwift
+# Using the Kernel
 
-Reach OpenCascade directly for what letCAD doesn't have.
+Reach Open CASCADE directly for what letCAD doesn't have.
 
 ## Overview
 
-letCAD is written on [OCCTSwift](https://github.com/SecondMouseAU/OCCTSwift), which brings
-OpenCascade to Swift. You can go from one to the other at any point. Add OCCTSwift to your package
-and import it beside LetCAD. Use the copy letCAD uses, a frozen OCCTSwift 4.0.2, because a package
-can't have two:
+letCAD's solids are made by its own `Kernel` module, a small Swift layer over
+[Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT) with the operations letCAD needs: shapes,
+wires, faces, edges and files. You can go from one to the other at any point. Add the product
+`Kernel` of the letCAD package to your target, and import it beside LetCAD:
 
 ```swift
-.package(url: "https://github.com/letCAD/OCCTSwift.git", exact: "4.0.2-letcad.2")
+import Kernel
+import LetCAD
 ```
 
 ### Use a shape as a solid
 
-An OCCTSwift `Shape` goes anywhere a solid does:
+A `Shape` goes anywhere a solid does:
 
 ```swift
 Box(20).subtracting {

@@ -1,4 +1,4 @@
-import OCCTSwift
+import Kernel
 
 /// Several parts put together, written like a part. Each solid in its `body` stays a part of its own, named after its
 /// struct, with its own colour, file and checks; `.part("name")` gives another name, and `.ghost()` shows one that is

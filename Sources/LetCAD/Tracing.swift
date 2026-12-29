@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // Which line of the code made a face, for a click on the model in the viewer.
 //

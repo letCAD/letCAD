@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // MARK: - Turning an outline around the Z axis
 

@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // MARK: - Drawing an outline
 
@@ -119,7 +119,7 @@ public struct Outline: Profile, ProfilePrimitive {
 
     func wire(at z: Double) -> Wire? { wire(origin: SIMD3(0, 0, z), u: SIMD3(1, 0, 0), v: SIMD3(0, 1, 0)) }
 
-    /// Drawn in any plane: x along u, y along v, from the origin. Public, for OCCTSwift code that lofts or sweeps it itself.
+    /// Drawn in any plane: x along u, y along v, from the origin. Public, for code that lofts or sweeps it itself.
     public func wire(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>) -> Wire? {
         let on = { (p: SIMD2<Double>) in origin + u * p.x + v * p.y }
         if segments.allSatisfy({ $0.kind == 0 }) { return Wire.polygon3D(([start] + segments.dropLast().map(\.end)).map(on)) }

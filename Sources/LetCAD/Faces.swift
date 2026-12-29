@@ -1,5 +1,5 @@
 import Foundation
-import OCCTSwift
+import Kernel
 
 // MARK: - Hollow
 
@@ -172,7 +172,7 @@ extension Solid {
             r.issues += tools.issues
             tools.issues = []
             guard !tools.solids.isEmpty else { return r }
-            return boolean(r, Group([tools.fused()]), step, mustShrink: true) { $0 - $1 }
+            return boolean(r, Group([tools.fused()]), step, .cut)
         }, preview: { input in
             var r = input
             guard let b = input.bounds else { return input }
