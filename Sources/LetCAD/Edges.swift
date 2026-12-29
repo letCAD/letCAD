@@ -484,7 +484,9 @@ extension Solid {
                 r.issues.append("\(name): a closed edge has no ends, say which side it goes `toward`")
                 return r
             }
-            for scale in [1, nearlyFull, 0.75, 0.5] {
+            // where such roundings meet at a sharp corner, OpenCascade fails at about one size in six, a different one on each kind
+            // of processor, and works at sizes a hair away: so those are tried first, none more than a thousandth smaller
+            for scale in [1, 0.99999, 0.9999, 0.9997, 0.9995, nearlyFull, 0.75, 0.5] {
                 let list = laws.map { edge, points in
                     EvolvingFilletEdge(edge: edge, radiusPoints: points.map { ($0.at, max($0.r * scale, RadiusLaw.least)) })
                 }
