@@ -785,6 +785,19 @@ private func volume(_ made: Rendered) -> Double { made.solids.first?.volume ?? -
         #expect(near(rounding(rim, at: [0, 15, 10], out: [0, 1, 0]), 2.5, 0.02))
     }
 
+    @Test(arguments: [Side.right, .left, .back, .front]) func growingRoundingsMeetAtSharpCorners(side: Side) {
+        // OpenCascade fails at some of these at full size, not the same ones on Intel and ARM
+        for width in [50.0, 60, 70] {
+            for (from, to) in [(1.0, 3.0), (1, 7.9), (1, 8), (2, 8)] {
+                let r = render(Box(width, 40, 20).fillet(from: from, to: to, toward: side, edges: .top))
+                #expect(r.issues.isEmpty, "\(width) mm wide, \(from) to \(to) mm toward \(side)")
+                // full size: the widest side has its whole radius
+                let at = side.normal * SIMD3(width / 2, 20, 0) + [0, 0, 20]
+                #expect(near(rounding(r, at: at, out: side.normal), to, 0.02))
+            }
+        }
+    }
+
     @Test func severalRadiiAlongAnEdge() throws {
         let r = render(Box(40, 20, 20).fillet([(at: 0, r: 1), (at: 0.25, r: 6), (at: 1, r: 1)], edges: .top.and(.front)))
         #expect(r.issues.isEmpty)
