@@ -1,6 +1,6 @@
 # ``Parts``
 
-Screws, nuts, bearings, batteries, servos and connectors in their real sizes, with holes that fit them.
+Screws, nuts, magnets, bearings, batteries, servos and connectors in their real sizes, with holes that fit them.
 
 ## Overview
 
@@ -32,8 +32,8 @@ struct Plate: Assembly {
 ### Where they stand
 
 Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
-with `.offset(z:)`. Nuts, washers, bearings, batteries and
-standoffs stand on z = 0. A servo's tabs rest on it, with its body below.
+with `.offset(z:)`. Nuts, washers, magnets, bearings,
+batteries and standoffs stand on z = 0. A servo's tabs rest on it, with its body below.
 
 ### A hole for a screw
 
@@ -58,7 +58,39 @@ Box(40, 20, 8)
     }
 ```
 
-`Hole.insert(.m3)` is as deep as its insert needs, unless the cut is shallower.
+`Hole.insert(.m3)` is as deep as its insert needs, unless the cut is shallower. `Hole.insert(.m3, style: .wide)` is
+for the short M3 insert that is 5 mm across.
+
+### A screw for plastic
+
+A self-tapping screw cuts its own thread, with no nut or insert. It passes through one part and bites into the
+pilot hole of the other:
+
+```swift
+struct ScrewedLid: Assembly {
+    var body: some Assembly {
+        Box(20, 20, 12)
+            .cut(on: .top, depth: 9) { Hole.pilot(.d3) }
+            .part("post")
+        Box(20, 20, 6)
+            .cut(on: .top) { Hole.counterbore(.d3) }
+            .offset(z: 12)
+            .part("lid")
+        SelfTappingScrew(.d3, length: 10).offset(z: 15).ghost("screw")
+    }
+}
+```
+
+### A magnet
+
+`Hole.magnet` is the pocket for a round one, a little deeper than the magnet so it never sticks out:
+
+```swift
+Box(40, 40, 6)
+    .cut(on: .bottom) {
+        for p in Pattern.corners(26, 26) { Hole.magnet(d: 6, h: 2).at(x: p.x, y: p.y) }
+    }
+```
 
 ### The tip of a drill
 
@@ -141,6 +173,7 @@ build's `issues`.
 - ``SocketHeadScrew``
 - ``ButtonHeadScrew``
 - ``CountersunkScrew``
+- ``SelfTappingScrew``
 
 ### Nuts, Washers and Inserts
 
@@ -148,6 +181,10 @@ build's `issues`.
 - ``Washer``
 - ``HeatSetInsert``
 - ``Standoff``
+
+### Magnets
+
+- ``Magnet``
 
 ### Holes
 

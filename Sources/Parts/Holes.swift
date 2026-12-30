@@ -71,8 +71,9 @@ public struct Hole: Solid {
     }
 
     /// For a heat-set insert, 1 mm deeper than the insert so the melted plastic has somewhere to go.
-    public static func insert(_ size: Metric, length: Double? = nil) -> Hole {
-        let s = HeatSetInsert.sizes(size)
+    /// `style: .wide` is for the 5 mm wide M3 insert.
+    public static func insert(_ size: Metric, style: HeatSetInsert.Style = .regular, length: Double? = nil) -> Hole {
+        let s = HeatSetInsert.sizes(size, style: style)
         let long = length ?? s?.length ?? size.diameter * 2
         return Hole(kind: .plain(diameter: s?.hole ?? size.tapDrill), depth: long + 1)
     }
@@ -148,8 +149,8 @@ extension Hole {
     /// For a heat-set insert, in a cut: `.cut(on: .top) { Hole.insert(.m3) }`. It is as deep as the insert needs, 1 mm more
     /// than its length, and never deeper than the cut.
     // `let hole = Hole.insert(.m3)` stays the solid it always was
-    @_disfavoredOverload public static func insert(_ size: Metric, length: Double? = nil) -> HoleProfile {
-        let hole: Hole = insert(size, length: length)
+    @_disfavoredOverload public static func insert(_ size: Metric, style: HeatSetInsert.Style = .regular, length: Double? = nil) -> HoleProfile {
+        let hole: Hole = insert(size, style: style, length: length)
         return hole.profile(longest: hole.depth)
     }
 
@@ -159,7 +160,7 @@ extension Hole {
         nutTrap(size, depth: 0, style: style, gap: gap).profile()
     }
 
-    private func profile(longest: Double? = nil) -> HoleProfile {
+    func profile(longest: Double? = nil) -> HoleProfile {
         switch kind {
         case .plain(let d): HoleProfile(d: d, longest: longest)
         case .drilled(let d, let tip): HoleProfile(d: d, tip: tip)

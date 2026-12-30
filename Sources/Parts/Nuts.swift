@@ -78,19 +78,26 @@ public typealias ISO7089 = Washer
 /// A brass insert melted into a printed hole, top flush at z = 0, reaching down `length`. Inserts have no ISO
 /// standard: the sizes are the common tapered ones (Ruthex, CNC Kitchen and most others), M2 to M8.
 /// The knurl is drawn as a plain cylinder at its outside diameter.
+///
+/// `HeatSetInsert(.m3, style: .wide)` is the short M3 one that many printers are built with, sold as M3 x 5 x 4.
 public struct HeatSetInsert: Solid {
+    /// Wide is 5 mm across and 4 mm long, for M3 only.
+    public enum Style: Sendable { case regular, wide }
+
     public var thread: Metric
+    public var style: Style
     public var length: Double
 
     /// The usual length for the size when none is given.
-    public init(_ size: Metric, length: Double? = nil) {
-        self.thread = size
-        self.length = length ?? Self.sizes(thread)?.length ?? 0
+    public init(_ size: Metric, style: Style = .regular, length: Double? = nil) {
+        (self.thread, self.style) = (size, style)
+        self.length = length ?? Self.sizes(size, style: style)?.length ?? 0
     }
 
     /// Outside diameter, usual length, and the hole to print for it.
-    public static func sizes(_ size: Metric) -> (outer: Double, length: Double, hole: Double)? {
-        switch size {
+    public static func sizes(_ size: Metric, style: Style = .regular) -> (outer: Double, length: Double, hole: Double)? {
+        if style == .wide { return size == .m3 ? (5, 4, 4.4) : nil }
+        return switch size {
         case .m2: (3.6, 4, 3.2)
         case .m2_5: (4, 5.7, 3.7)
         case .m3: (4.6, 5.7, 4)
@@ -103,9 +110,11 @@ public struct HeatSetInsert: Solid {
     }
 
     public var body: some Solid {
-        if let s = Self.sizes(thread) {
+        if let s = Self.sizes(thread, style: style) {
             Cylinder(d: s.outer, h: length).offset(z: -length)
                 .subtracting { Cylinder(d: thread.diameter, h: length + 2).offset(z: -length - 1) }
+        } else if style == .wide {
+            Unavailable("There is no wide \(thread) heat-set insert, only M3")
         } else {
             Unavailable("There is no common \(thread) heat-set insert, they go up to M8")
         }

@@ -223,6 +223,19 @@ private struct ServoPlate: Assembly {
     }
 }
 
+private struct ScrewedLid: Assembly {
+    var body: some Assembly {
+        Box(20, 20, 12)
+            .cut(on: .top, depth: 9) { Hole.pilot(.d3) }
+            .part("post")
+        Box(20, 20, 6)
+            .cut(on: .top) { Hole.counterbore(.d3) }
+            .offset(z: 12)
+            .part("lid")
+        SelfTappingScrew(.d3, length: 10).offset(z: 15).ghost("screw")
+    }
+}
+
 private struct Bracket: Solid {
     var screw = 3  // 3, 4, 5
 
@@ -384,6 +397,11 @@ private enum Examples {
             .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }),
         ("bracket", Bracket()),
         ("servo-plate", ServoPlate()),
+        ("plastic-screw-lid", ScrewedLid()),
+        ("magnet-pockets", Box(40, 40, 6)
+            .cut(on: .bottom) {
+                for p in Pattern.corners(26, 26) { Hole.magnet(d: 6, h: 2).at(x: p.x, y: p.y) }
+            }),
         ("coin-cell", Box(24, 24, 40)
             .subtracting { Battery(.cr2032).seat().offset(z: 40) }),
         ("raw-shape", Box(20).subtracting {

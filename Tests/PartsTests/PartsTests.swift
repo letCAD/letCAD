@@ -165,6 +165,11 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
             ("button counterbore", Hole.counterbore(.m4, head: .button, sink: 1), .counterbore(.m4, depth: 8, head: .button, sink: 1)),
             ("countersink", Hole.countersink(.m3), .countersink(.m3, depth: 8)),
             ("insert", Hole.insert(.m3), .insert(.m3)),
+            ("wide insert", Hole.insert(.m3, style: .wide), .insert(.m3, style: .wide)),
+            ("magnet", Hole.magnet(d: 6, h: 2), .magnet(d: 6, h: 2)),
+            ("pilot", Hole.pilot(.d2_6), .pilot(.d2_6, depth: 8)),
+            ("self-tapping clearance", Hole.clearance(.d3), .clearance(.d3, depth: 8)),
+            ("self-tapping counterbore", Hole.counterbore(.d2_6, sink: 1), .counterbore(.d2_6, depth: 8, sink: 1)),
             ("nut trap", Hole.nutTrap(.m3), .nutTrap(.m3, depth: 8)),
         ]
         for (name, drawn, hole) in holes {
@@ -225,6 +230,42 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         let block = Box(30, 30, 10).subtracting { bearing.seat(through: 3).offset(z: 10) }
         #expect(block.build().issues.isEmpty)
         #expect(near(bearing.offset(z: 3).overlap(with: block), 0, 0.05))
+    }
+
+    @Test func magnetsFitTheirPockets() throws {
+        for (d, h) in [(6.0, 2.0), (6, 3), (8, 3), (10, 2), (10, 3), (3, 1)] {
+            let magnet = Magnet(d: d, h: h), size = try #require(magnet.size)
+            #expect(magnet.build().issues.isEmpty && near(size.x, d) && near(size.z, h), "\(d) x \(h)")
+            let block = Box(20, 20, 10).cut(on: .top) { Hole.magnet(d: d, h: h) }
+            #expect(block.build().issues.isEmpty)
+            #expect(near(block.volume, 4000 - Double.pi / 4 * pow(d + 0.2, 2) * (h + 0.2), 0.05), "\(d) x \(h)")
+            // on the pocket's floor, just below the surface
+            #expect(near(magnet.offset(z: 10 - h - 0.2).overlap(with: block), 0, 0.05), "\(d) x \(h)")
+        }
+        #expect(near(Hole.magnet(d: 6, h: 2, fit: 0.5, depth: 5).size?.z, 6))
+    }
+
+    @Test func selfTappingScrewsPassOnePartAndBiteTheOther() throws {
+        for size in SelfTappingScrew.Size.allCases {
+            let screw = SelfTappingScrew(size, length: 10), box = try #require(screw.size)
+            #expect(screw.build().issues.isEmpty && near(box.x, size.head.diameter) && near(box.z, 10 + size.head.height), "\(size)")
+            #expect(size.pilot > size.diameter * 0.8 && size.pilot < size.diameter * 0.9, "\(size)")
+            #expect(size.clearance(.close) > size.diameter && size.clearance(.close) < size.clearance() && size.clearance() < size.clearance(.loose))
+            let lid = Box(20, 20, 6).cut(on: .top) { Hole.counterbore(size) }
+            #expect(near(screw.offset(z: 6 - size.head.height).overlap(with: lid), 0, 0.05), "\(size)")
+            // the thread is what overlaps the post
+            let post = Box(20, 20, 12).cut(on: .top, depth: 11) { Hole.pilot(size) }
+            let bite = Double.pi / 4 * (pow(size.diameter, 2) - pow(size.pilot, 2)) * 10
+            #expect(near(screw.offset(z: 12).overlap(with: post), bite, 0.1), "\(size)")
+        }
+        #expect(SelfTappingScrew.Size(2.5) == .d2_6 && near(SelfTappingScrew.Size.d2_6.clearance(), 3, 0.001))
+    }
+
+    @Test func theWideInsertIsForM3Only() throws {
+        let insert = HeatSetInsert(.m3, style: .wide), size = try #require(insert.size)
+        #expect(near(size.x, 5) && near(size.z, 4))
+        #expect(near(Hole.insert(.m3, style: .wide).diameter, 4.4) && Hole.insert(.m3, style: .wide).depth == 5)
+        #expect(HeatSetInsert(.m4, style: .wide).build().issues.contains { $0.contains("only M3") })
     }
 
     @Test func batteriesStandInTheirSeats() throws {
