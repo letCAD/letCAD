@@ -89,6 +89,7 @@ SocketHeadScrew(.m3, length: 16).at(Pattern.corners(50, 30)).offset(z: 12 - 3).g
 | Bearings | `Bearing` (MR63 to 6202, with `seat(fit:through:)`), `LinearBearing` (LM6UU to LM12UU) |
 | Batteries | `Battery(.aa)`: AAA, AA, C, D (IEC 60086-2), 18650, 21700, CR2016, CR2025, CR2032 and LR44, plus side up, with `seat(fit:depth:)` |
 | Servos | `Servo(.mg90s)`: SG90, MG90S, MG996R and HS-422, with `cutout(clearance:)`, the points of its `screws`, and `horn` for the two micro ones. Its shaft is on the Z axis and its tabs rest on z = 0. Copies differ by a few tenths, so measure yours |
+| Circuit boards | `CircuitBoard(.raspberryPi5)`: Raspberry Pi 3 to 5, Zero and Pico, Arduino Uno and Nano, Espressif's ESP32 DevKitC and Seeed's XIAO, with their plugs, chips and pins. `posts(height:)` are the posts to screw it on, `holes` the points of its screw holes. The ESP32 and the XIAO have none |
 | Extrusion | `Extrusion(.p2020 / .p2040 / .p2060 / .p2080, length:)`, slot 6, M5 bore |
 | Connectors | `USBC.cutout()`, `.plugCutout()`, `.receptacle()`; `JST(.ph / .xh, pins:)` with `cutout()` and `header` |
 

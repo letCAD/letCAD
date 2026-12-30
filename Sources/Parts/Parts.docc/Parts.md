@@ -1,6 +1,6 @@
 # ``Parts``
 
-Screws, nuts, magnets, bearings, batteries, servos and connectors in their real sizes, with holes that fit them.
+Screws, nuts, magnets, bearings, batteries, servos, circuit boards and connectors in their real sizes, with holes that fit them.
 
 ## Overview
 
@@ -33,7 +33,7 @@ struct Plate: Assembly {
 
 Screws and holes start at z = 0, the surface they go into, and go down. Move them up to the surface
 with `.offset(z:)`. Nuts, washers, magnets, bearings,
-batteries and standoffs stand on z = 0. A servo's tabs rest on it, with its body below.
+batteries, standoffs and circuit boards stand on z = 0. A servo's tabs rest on it, with its body below.
 
 ### A hole for a screw
 
@@ -133,6 +133,26 @@ struct ServoPlate: Assembly {
 Servos sold under one name differ by a few tenths, so measure yours and give `cutout` more `clearance`
 when it needs it.
 
+### A circuit board
+
+`posts` stand under a board's screw holes, for screws that cut their own thread. Its plugs show where a case
+needs openings:
+
+```swift
+struct PiMount: Assembly {
+    let board = CircuitBoard(.raspberryPi5)
+
+    var body: some Assembly {
+        Group {
+            Box(95, 66, 3)
+            board.posts(height: 5).offset(z: 8)
+        }
+        .part("base")
+        board.offset(z: 8).ghost()
+    }
+}
+```
+
 ### Several at once
 
 ``Pattern`` gives the points and `at(_:)` puts a copy at each:
@@ -202,6 +222,10 @@ build's `issues`.
 
 - ``Battery``
 - ``Servo``
+
+### Circuit Boards
+
+- ``CircuitBoard``
 
 ### Connectors
 

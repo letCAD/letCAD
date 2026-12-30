@@ -39,7 +39,7 @@ struct Cube: Solid {
 
 - **Edges by what they are.** `.fillet(2, edges: .of("hole").at(.top))` still finds the hole's rim when the sizes change.
 - **Sketches with rules.** Say `bend.tangent(to: tube)` or `lid.horizontal`, and a solver finds the points.
-- **Real hardware.** Screws, nuts, magnets, bearings, batteries, servos and connectors come with holes that fit them.
+- **Real hardware.** Screws, nuts, magnets, bearings, batteries, servos, circuit boards and connectors come with holes that fit them.
 - **Exact solids, not triangles.** A cylinder stays a true cylinder, whatever you cut from it.
 - **Plain Swift.** Diff it, review it, test it: `#expect(Cube().build().issues.isEmpty)`.
 
