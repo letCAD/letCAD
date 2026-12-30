@@ -223,6 +223,19 @@ private struct ServoPlate: Assembly {
     }
 }
 
+private struct PiMount: Assembly {
+    let board = CircuitBoard(.raspberryPi5)
+
+    var body: some Assembly {
+        Group {
+            Box(95, 66, 3)
+            board.posts(height: 5).offset(z: 8)
+        }
+        .part("base")
+        board.offset(z: 8).ghost()
+    }
+}
+
 private struct ScrewedLid: Assembly {
     var body: some Assembly {
         Box(20, 20, 12)
@@ -397,6 +410,7 @@ private enum Examples {
             .subtracting { Hole.drilled(d: 5, depth: 12, tip: 118).offset(z: 20) }),
         ("bracket", Bracket()),
         ("servo-plate", ServoPlate()),
+        ("pi-mount", PiMount()),
         ("plastic-screw-lid", ScrewedLid()),
         ("magnet-pockets", Box(40, 40, 6)
             .cut(on: .bottom) {

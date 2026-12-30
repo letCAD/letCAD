@@ -44,7 +44,7 @@ let package = Package(
         .target(name: "LetCAD", dependencies: ["LetCADNumbers", "Kernel"]),
         // makes `let side = 34` a size, for files that import LetCAD
         .target(name: "LetCADNumbers"),
-        // standard parts with their real sizes: screws, nuts, inserts, magnets, holes, bearings, batteries, servos, standoffs, extrusion, connectors
+        // standard parts with their real sizes: screws, nuts, inserts, magnets, holes, bearings, batteries, servos, standoffs, circuit boards, extrusion, connectors
         .target(name: "Parts", dependencies: ["LetCAD"]),
         .testTarget(name: "LetCADTests", dependencies: ["LetCAD", "Kernel"]),
         .testTarget(name: "PartsTests", dependencies: ["Parts", "LetCAD", "Kernel"]),

@@ -261,6 +261,34 @@ private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.02) -> Bool
         #expect(SelfTappingScrew.Size(2.5) == .d2_6 && near(SelfTappingScrew.Size.d2_6.clearance(), 3, 0.001))
     }
 
+    @Test func circuitBoardsStandOnTheirPosts() throws {
+        for model in CircuitBoard.Model.allCases {
+            let board = CircuitBoard(model), size = try #require(board.size)
+            #expect(board.build().issues.isEmpty, "\(model)")
+            #expect(size.x >= board.length - 0.01 && size.x < board.length + 8 && size.y >= board.width - 0.01 && size.y < board.width + 4, "\(model)")
+            // the board is what is made, the plugs, chips and pins are only shown, each in its colour
+            let parts = board.assembled().build().parts
+            #expect(parts.map(\.name) == ["circuit-board"] + ["plugs", "chips", "pins"].map { "\(model.rawValue) \($0)" }, "\(model)")
+            #expect(parts.map(\.ghost) == [false, true, true, true] && Set(parts.map(\.color)).count == 4, "\(model)")
+            #expect(board.holes.allSatisfy { abs($0.x) < board.length / 2 - 1 && abs($0.y) < board.width / 2 - 1 }, "\(model)")
+            guard let screw = board.screw else { continue }
+            let posts = board.posts(height: 5)
+            #expect(posts.build().issues.isEmpty && near(posts.size?.z, 5), "\(model)")
+            #expect(near(posts.overlap(with: board), 0, 0.05) && near(posts.gap(to: board), 0, 0.05), "\(model)")
+            // a screw goes through each hole of the board, over the hole in its post
+            #expect(board.holes.count == 4)
+            #expect(near(Cylinder(d: screw, h: 4).at(board.holes).offset(z: -1).overlap(with: board), 0, 0.05), "\(model)")
+            #expect(near(Cylinder(d: screw * 0.84, h: 4).at(board.holes).offset(z: -4).overlap(with: posts), 0, 0.05), "\(model)")
+        }
+        // Raspberry Pi's drawing: 58 x 49 between the holes, 3.5 from the edges
+        let pi = CircuitBoard(.raspberryPi5).holes
+        #expect(near(pi[1].x - pi[0].x, 58) && near(pi[2].y - pi[0].y, 49) && near(pi[0].x, 3.5 - 42.5))
+        for model in [CircuitBoard.Model.esp32, .xiao] {
+            #expect(CircuitBoard(model).holes.isEmpty)
+            #expect(CircuitBoard(model).posts(height: 5).build().issues.contains { $0.contains("no screw holes") }, "\(model)")
+        }
+    }
+
     @Test func theWideInsertIsForM3Only() throws {
         let insert = HeatSetInsert(.m3, style: .wide), size = try #require(insert.size)
         #expect(near(size.x, 5) && near(size.z, 4))
